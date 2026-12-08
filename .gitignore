@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+*.xcresult
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# VLCKit binary (≈420 MB) — fetched by scripts/fetch-vlckit.sh
+Packages/VLCKitBinary/VLCKit.xcframework/
+Packages/VLCKitBinary/.vlckit-version
+
+# Secrets — never commit
+*.env
+.env*
+Secrets.xcconfig
