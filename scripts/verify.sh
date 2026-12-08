@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Full verification: fetch VLCKit (if needed), build, run all tests, then
-# launch the app and run the end-to-end playback self-test.
+# launch the app and run the end-to-end playback and playlist self-tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,4 +18,10 @@ OUT="$(mktemp)"
 "$APP" --playback-self-test --exit-after-self-test >"$OUT" 2>&1 || true
 grep STREAMLY_SELFTEST "$OUT"
 grep -q "STREAMLY_SELFTEST PASS" "$OUT"
+
+echo "==> Playlist self-test (import → browse → search → play → switch channel → favorite)"
+OUT2="$(mktemp)"
+"$APP" --playlist-self-test --exit-after-self-test >"$OUT2" 2>&1 || true
+grep STREAMLY_PLAYLIST_SELFTEST "$OUT2"
+grep -q "STREAMLY_PLAYLIST_SELFTEST PASS" "$OUT2"
 echo "==> All checks passed"

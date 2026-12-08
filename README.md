@@ -3,9 +3,10 @@
 A native macOS IPTV player for personal use — Swift, SwiftUI, SwiftData and VLCKit.
 No Electron, web views, cross-platform frameworks or backend.
 
-> Status: **Phase 0 — environment & foundation.** The app plays public test
-> streams through VLCKit; IPTV features (M3U/Xtream, EPG, …) are on the
-> [roadmap](ROADMAP.md).
+> Status: **Phase 1 — M3U playlists & Live TV.** Import your own M3U/M3U8
+> playlist (URL or file), browse categories, search, favorite and watch
+> channels. Xtream Codes and EPG are next on the [roadmap](ROADMAP.md).
+> Streamly ships with no channels or subscriptions — only content you provide.
 
 ## Requirements
 
@@ -55,6 +56,11 @@ open build/DerivedData/Build/Products/Debug/Streamly.app
 build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
   --playback-self-test --exit-after-self-test
 
+# End-to-end playlist check, isolated in-memory library: import a synthetic M3U of
+# public test streams → categories → search → play ch.1 → switch to ch.2 → favorite
+build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
+  --playlist-self-test --exit-after-self-test
+
 # Everything above in one go
 ./scripts/verify.sh
 ```
@@ -74,12 +80,26 @@ Views (SwiftUI)  ──binds──▶  ViewModels (@Observable, @MainActor)
 - **ViewModels** own UI state and talk to services through protocols, so they
   are unit-tested with mocks (`StreamlyTests/MockPlaybackEngine.swift`).
 - **Services**
-  - `PlaybackEngine` (protocol) → `VLCPlaybackEngine` (VLCKit). An
-    AVPlayer-based engine can be added behind the same protocol.
-  - `SecureStore` (protocol) → `KeychainService` (generic-password items).
-- **Models** — SwiftData `@Model` types (`Playlist`). Secrets never go into
-  SwiftData; they are stored in the Keychain under `Playlist.credentialKey`.
-- **AppEnvironment** is the composition root that wires concrete services.
+  - `PlaybackEngine` (protocol) → `VLCPlaybackEngine` (VLCKit): play/stop,
+    tracks, mute. Switching streams tears the old one down first (one
+    connection at a time). An AVPlayer engine can be added behind the protocol.
+  - `SecureStore` (protocol) → `KeychainService`; `PlaylistSecretsStore` keeps
+    **one Keychain item per playlist** (source URL, EPG URLs, AES key).
+  - Playlists: `M3UParser` (+ HLS detection), `PlaylistTextDecoder`,
+    `PlaylistDownloading` → `URLSessionPlaylistDownloader`,
+    `PlaylistImporting` → `PlaylistImportService`.
+  - `PlaylistDatabase`: bulk inserts, batch deletes and catalog loads on
+    background `ModelContext`s (`@concurrent`, never on the main actor).
+  - `LogoImageLoader`: memory + disk cache, ≤ 6 concurrent requests, thumbnails.
+- **ViewModels** — `PlaylistLibrary` (playlists, imports, catalog, favorites,
+  history), `LiveTVViewModel` (sections, debounced off-main search, channel
+  switching), `PlayerViewModel`, `PlaylistEditorViewModel`.
+- **Models** — versioned SwiftData schema (`StreamlySchemaV1` → `V2`):
+  `Playlist`, `ChannelGroup`, `Channel`, `Favorite`, `PlaybackHistory`.
+  Stream URLs are stored AES-GCM-encrypted (key in the Keychain); no secret is
+  stored in plain text. See the header of `StreamlySchemaV2.swift` for the design.
+- **AppEnvironment** is the composition root; `--ui-testing` /
+  `--playlist-self-test` use an isolated store and in-memory secrets.
 
 ## Project structure
 
@@ -87,12 +107,19 @@ Views (SwiftUI)  ──binds──▶  ViewModels (@Observable, @MainActor)
 Streamly.xcodeproj              Xcode project (folders are synchronized groups:
                                 new files in these folders are picked up automatically)
 Streamly/
-  App/                          StreamlyApp, AppEnvironment, persistence, launch options, self-test
-  Models/                       SwiftData models, TestStream catalog
-  ViewModels/                   PlayerViewModel
-  Views/                        RootView, PlayerScreen, VideoSurfaceView (NSViewRepresentable)
+  App/                          StreamlyApp (+ menu commands), AppEnvironment, persistence,
+                                launch options, playback & playlist self-tests
+  Models/Schema/                Versioned SwiftData schemas + migration plan
+  Models/                       TestStream catalog
+  ViewModels/                   PlaylistLibrary, LiveTVViewModel, PlayerViewModel, PlaylistEditorViewModel
+  Views/                        RootView (3 columns), PlayerScreen, VideoSurfaceView
+  Views/LiveTV/                 Sidebar, channel list, logo view
+  Views/Playlists/              Playlists screen, add/edit sheet, onboarding
   Services/Playback/            PlaybackEngine protocol, VLCPlaybackEngine
-  Services/Security/            SecureStore protocol, KeychainService
+  Services/Playlists/           M3U parser, decoder, downloader, import service, search folding
+  Services/Persistence/         PlaylistDatabase (background SwiftData), legacy secrets migrator
+  Services/Images/              LogoImageLoader, AsyncSemaphore
+  Services/Security/            SecureStore, KeychainService, PlaylistSecrets/cipher, Redactor
   Resources/                    Assets.xcassets
 StreamlyTests/                  Unit tests (Swift Testing)
 StreamlyUITests/                UI tests (XCTest / XCUITest)
@@ -102,10 +129,35 @@ scripts/fetch-vlckit.sh         Download + verify VLCKit
 scripts/verify.sh               Build, test and playback self-test
 ```
 
+## Using your playlist
+
+1. Launch Streamly → **Import M3U URL** (or **Import Local M3U File**, or drop a
+   file/link onto the window). ⌘N adds more playlists later.
+2. Enter a name and the URL your provider gave you → **Import**. Progress is
+   shown; you can cancel. The summary lists channels, groups, duplicates removed
+   and invalid entries skipped.
+3. Browse categories in the sidebar, search (names, numbers, categories,
+   playlists — Arabic/French/English, accent- and case-insensitive), click a
+   channel to play, double-click (or Return) for full screen.
+4. Shortcuts: Space play/pause · ⌘↑/⌘↓ previous/next channel · ⌘. stop ·
+   ⌃⌘M mute · ⌥⌘= / ⌥⌘- volume · ⌘D favorite · ⇧⌘F full-screen player ·
+   ⌘F search · ⌘R refresh all · Esc leaves full screen.
+5. **Playlists** (sidebar → Manage) to edit, refresh, enable/disable or delete.
+
+Notes: playlist URLs must be **https://** — macOS App Transport Security blocks
+plain http downloads in this build (streams themselves may be http; they go
+through VLCKit). If a URL turns out to be a single HLS stream (or a media
+stream), it's added as one channel instead of being parsed as a catalog.
+
 ## Security & signing
 
 - App Sandbox enabled; only outgoing network connections and user-selected
   read-only files are allowed. Hardened Runtime is enabled.
+- Playlist URLs, EPG URLs and the per-playlist encryption key live in the
+  Keychain (one item per playlist); stream URLs are stored AES-GCM-encrypted.
+  Logs, error messages and UI only ever show a redacted `scheme://host`.
+- UI tests and self-tests run against an isolated store with in-memory
+  secrets; they never read or write your library or Keychain.
 - Signed "to run locally" (ad-hoc). No Apple Developer account is required for
   personal use. See ROADMAP for notarization if you ever distribute it.
 

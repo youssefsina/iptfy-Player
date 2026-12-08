@@ -8,17 +8,25 @@
 - Playback proof of concept with public HLS test streams + automated self-test
 - Docs, git repository
 
-## Phase 1 — Playlists (next)
-- Add/edit/delete playlists (M3U URL, local M3U file) stored with SwiftData
-- M3U/M3U8 parser service (`#EXTINF`, `tvg-id`, `tvg-logo`, `group-title`) with unit tests on fixture files
-- `Channel` and `ChannelGroup` models; import as a background task (`ModelActor`)
-- Optional credentials per playlist stored in the Keychain
-- Sidebar: playlists → groups → channels; search
+## Phase 1 — M3U playlists & Live TV ✅
+- Import from URL (progress, timeout, cancel, retry, mapped HTTP/TLS/network errors) or local file (picker, drag & drop)
+- Lenient M3U/M3U Plus parser: `#EXTINF`, `#EXTGRP`, tvg-*, group-title, x-tvg-url/url-tvg, BOM/CRLF/UTF-16/legacy encodings,
+  relative URLs, duplicates, malformed entries; HLS manifests / media URLs become a single channel
+- Versioned SwiftData schema with migration plan; generation-based atomic refresh; favorites/history survive refreshes
+- Secrets: one Keychain item per playlist; stream URLs AES-GCM-encrypted at rest; redacted logs/errors
+- Three-column Live TV UI, Playlists screen, onboarding, full player controls (tracks, mute, full screen, next/prev, retry)
+- Off-main parsing/persistence/search; 100k-channel playlists tested; bounded logo loading
+- 94 unit test cases + 8 UI tests; playlist self-test with real playback and channel switching
+
+### Phase 1 follow-ups
+- Decide on http:// playlists/logos (needs an ATS exception) and the security-scoped bookmark entitlement for refreshing local files
+- `#EXTVLCOPT` user-agent/referrer per channel (some providers require it) — needs a `PlaybackEngine` option
+- Faster cold catalog load for 100k channels (lazy paging or a cached snapshot); `#Index` once the target is macOS 15
+- Move the Playlists screen into its own window/inspector when Xtream lands
 
 ## Phase 2 — Player experience
-- Full player controls: seek (VOD), audio/subtitle track selection, aspect ratio, full screen
-- Keyboard shortcuts, channel up/down, last-channel toggle
-- Error handling & auto-reconnect for live streams; buffering indicator
+- Seek (VOD), aspect ratio/crop, last-channel toggle, on-screen overlay controls in full screen
+- Auto-reconnect for live streams with backoff
 - Picture-in-Picture / floating window
 - Evaluate `AVPlayerEngine` as a secondary engine for HLS where it performs better
 
@@ -28,8 +36,7 @@
 - Background refresh of playlists and EPG
 
 ## Phase 4 — Library & polish
-- Favorites, recently watched, resume positions for VOD
-- Channel logos with an image cache
+- Resume positions for VOD; favorites ordering/folders
 - Settings window (buffering, default engine, user agent, theme)
 - Accessibility, localization (String Catalog), app icon
 

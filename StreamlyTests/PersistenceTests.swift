@@ -8,7 +8,7 @@ struct PersistenceTests {
     @Test func insertAndFetchPlaylistInMemory() throws {
         let container = PersistenceController.makeContainer(inMemory: true)
         let context = container.mainContext
-        let playlist = Playlist(name: "Sample", sourceURL: URL(string: "https://example.com/list.m3u")!)
+        let playlist = Playlist(name: "Sample", kind: .m3uURL, sourceHint: "https://example.com")
         context.insert(playlist)
         try context.save()
 
