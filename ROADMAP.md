@@ -19,7 +19,7 @@
 - 94 unit test cases + 8 UI tests; playlist self-test with real playback and channel switching
 
 ### Phase 1 follow-ups
-- Decide on http:// playlists/logos (needs an ATS exception) and the security-scoped bookmark entitlement for refreshing local files
+- ~~http:// playlists/logos and bookmark-based refresh of local files~~ ✅ Phase 1.1
 - `#EXTVLCOPT` user-agent/referrer per channel (some providers require it) — needs a `PlaybackEngine` option
 - Faster cold catalog load for 100k channels (lazy paging or a cached snapshot); `#Index` once the target is macOS 15
 - Move the Playlists screen into its own window/inspector when Xtream lands

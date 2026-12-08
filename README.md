@@ -144,15 +144,26 @@ scripts/verify.sh               Build, test and playback self-test
    ⌘F search · ⌘R refresh all · Esc leaves full screen.
 5. **Playlists** (sidebar → Manage) to edit, refresh, enable/disable or delete.
 
-Notes: playlist URLs must be **https://** — macOS App Transport Security blocks
-plain http downloads in this build (streams themselves may be http; they go
-through VLCKit). If a URL turns out to be a single HLS stream (or a media
+Notes: both https:// and http:// playlist URLs work; for http the form warns
+that the connection (and the credentials in the URL) isn't encrypted. Local
+files keep a read-only security-scoped bookmark, so **Refresh** re-reads them
+without asking again. If a URL turns out to be a single HLS stream (or a media
 stream), it's added as one channel instead of being parsed as a catalog.
+
+### Manual check with your own playlist
+Import (URL or file) → summary counts look right → categories in the sidebar
+match your provider's groups → search a few names/numbers (incl. Arabic) →
+play a channel (video + audio) → ⌘↓/⌘↑ to switch → a dead channel shows an error
+with Retry → favorite one, quit, relaunch: it's still there. Your URL stays in
+the Keychain; the app only ever displays the server name.
 
 ## Security & signing
 
-- App Sandbox enabled; only outgoing network connections and user-selected
-  read-only files are allowed. Hardened Runtime is enabled.
+- App Sandbox enabled; only outgoing network connections, user-selected
+  read-only files and app-scoped bookmarks to them are allowed. Hardened
+  Runtime is enabled.
+- App Transport Security allows plain http (IPTV providers commonly use it);
+  https certificate validation is unchanged.
 - Playlist URLs, EPG URLs and the per-playlist encryption key live in the
   Keychain (one item per playlist); stream URLs are stored AES-GCM-encrypted.
   Logs, error messages and UI only ever show a redacted `scheme://host`.

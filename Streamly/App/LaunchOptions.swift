@@ -9,8 +9,12 @@ import Foundation
 /// `STREAMLY_PLAYLIST_SELFTEST PASS/FAIL`.
 /// `--exit-after-self-test`: quits the app after the self-test finishes.
 /// `--ui-testing`: isolated in-memory store + in-memory secrets, no logo
-/// network requests. Combine with `--ui-testing-store <name>` for an
+/// network requests. Combine with `--ui-testing-store=<name>` for an
 /// on-disk store (restart tests) and `--reset-store` to start empty.
+///
+/// Values are passed as `--flag=value` (one token) on purpose: AppKit treats
+/// a bare launch argument such as `restart` as a file to open, and a SwiftUI
+/// app launched "to open a file" doesn't create its default window.
 /// Environment `STREAMLY_SEED_M3U`: M3U text imported at launch (UI tests).
 enum LaunchOptions {
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -24,16 +28,17 @@ enum LaunchOptions {
     /// Self-tests and UI tests never touch the user's library or Keychain.
     static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest }
 
-    static var uiTestingStoreName: String? { value(after: "--ui-testing-store") }
+    static var uiTestingStoreName: String? { value(of: "--ui-testing-store") }
 
     static var seedPlaylistText: String? {
         guard uiTesting else { return nil }
         return ProcessInfo.processInfo.environment["STREAMLY_SEED_M3U"]
     }
 
-    private static func value(after flag: String) -> String? {
-        guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
-        let value = arguments[index + 1]
+    private static func value(of flag: String) -> String? {
+        let prefix = flag + "="
+        guard let argument = arguments.first(where: { $0.hasPrefix(prefix) }) else { return nil }
+        let value = String(argument.dropFirst(prefix.count))
         // Only simple names: this becomes a file name.
         guard value.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else { return nil }
         return value

@@ -111,7 +111,7 @@ final class PlaylistEditorViewModel {
         guard sourceType == .url else { return nil }
         if case .invalid(let message) = urlValidation, attemptedSubmit || urlText.count > 8 { return message }
         if case .valid(let url) = urlValidation, url.scheme?.lowercased() == "http" {
-            return "Unencrypted http:// downloads are blocked by macOS App Transport Security. Use https:// if your provider supports it."
+            return "This connection isn't encrypted (http://): your provider credentials are sent in clear text. Use https:// if your provider supports it."
         }
         return nil
     }

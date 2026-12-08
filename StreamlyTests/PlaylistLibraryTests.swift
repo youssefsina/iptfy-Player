@@ -243,6 +243,30 @@ struct PlaylistLibraryTests {
         #expect(try h.library.streamURL(for: relative).path == dir.appending(path: "clips/one.mp4").path)
     }
 
+    /// Refresh re-reads the file through its security-scoped bookmark
+    /// (com.apple.security.files.bookmarks.app-scope).
+    @Test func localFileRefreshUsesBookmark() async throws {
+        let h = LibraryHarness()
+        let dir = try TempDirectory.make()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appending(path: "local.m3u")
+        try "#EXTM3U\n#EXTINF:-1,One\nhttps://a.example.com/1.m3u8\n".write(to: file, atomically: true, encoding: .utf8)
+
+        let id = try h.library.addLocalPlaylist(name: "Local", fileURL: file)
+        await h.library.job(for: id)?.wait()
+        #expect(h.library.playlist(id)?.channelCount == 1)
+        let stored = try h.container.mainContext.fetch(FetchDescriptor<Playlist>()).first
+        #expect(stored?.localFileBookmark != nil, "bookmark saved for refresh")
+
+        try "#EXTM3U\n#EXTINF:-1,One\nhttps://a.example.com/1.m3u8\n#EXTINF:-1,Two\nhttps://a.example.com/2.m3u8\n"
+            .write(to: file, atomically: true, encoding: .utf8)
+        h.library.refresh(id)
+        await h.library.job(for: id)?.wait()
+        #expect(h.library.playlist(id)?.status == .ready)
+        #expect(h.library.playlist(id)?.channelCount == 2)
+        #expect(h.library.catalog.channels.map(\.name) == ["One", "Two"])
+    }
+
     @Test func localFileErrors() async throws {
         #expect(throws: PlaylistImportError.unsupportedFileType) {
             _ = try PlaylistImportService.readLocalFile(URL(fileURLWithPath: "/tmp/list.txt"))

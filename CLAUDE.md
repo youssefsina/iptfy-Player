@@ -14,8 +14,36 @@ Read README.md for tool versions and structure; ROADMAP.md for what's next.
   source. Stream URLs are sealed with the playlist's key (`StreamURLCipher`). User-facing
   errors and logs use `Redactor`; never interpolate a URL into a message.
 - Keep App Sandbox and Hardened Runtime on. Add entitlements narrowly when needed.
+  Current: app-sandbox, network.client, files.user-selected.read-only,
+  files.bookmarks.app-scope (refreshing local playlists). `AppConfigurationTests` guards them.
+- ATS: `Config/Info.plist` sets `NSAllowsArbitraryLoads` (owner-approved) because IPTV
+  playlists/logos are often plain http on arbitrary hosts. Never add per-domain TLS downgrades
+  or disable certificate validation.
 - Don't add third-party dependencies without a clear need; prefer Apple frameworks.
 - Don't commit `Packages/VLCKitBinary/VLCKit.xcframework` (it's fetched by script).
+
+## Git workflow (mandatory for every development phase)
+1. Check `git status` (working tree must be clean or changes understood).
+2. `git checkout main && git pull --ff-only`.
+3. Create a branch for the phase: `feature/<phase>-<topic>` (e.g. `feature/phase-1-m3u-playlists`).
+4. Implement all phase requirements on that branch.
+5. Build Debug and Release.
+6. Run all unit, integration and UI tests (Xcode MCP `RunAllTests`/`BuildProject` where
+   available, `xcodebuild`/`./scripts/verify.sh` otherwise).
+7. Fix every confirmed regression; never merge failing code.
+8. Commit with descriptive messages (no credentials, no VLCKit binary, no build products).
+9. `git push -u origin <branch>`.
+10. After successful verification: `git checkout main && git merge --ff-only <branch>`
+    (or `--no-ff` if main moved), then `git push origin main`.
+11. Verify the final `main` builds.
+Never force-push. If no remote is configured, report it instead of skipping the push.
+
+## Real-world testing
+- The owner tests their own authorized M3U playlist manually through the app UI only.
+  Their credentials/URLs must never appear in source, Git, docs, logs, fixtures or test reports;
+  the app stores them in the Keychain.
+- Automated tests use synthetic playlists (`example.com` / `.invalid` hosts), mocks, and the
+  public test streams in `TestStream.catalog`.
 
 ## Architecture (MVVM + Services)
 - Views: SwiftUI, thin, bind to `@Observable` view models.
@@ -48,6 +76,8 @@ xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platf
 - Library/import tests use `LibraryHarness` + `MockDownloader` (TestSupport.swift); network
   error mapping uses `StubURLProtocol`. UI tests launch with `--ui-testing` (isolated store,
   in-memory secrets) and seed via `STREAMLY_SEED_M3U`; fixtures use `.invalid` hosts.
+- Launch-argument values must be single tokens (`--flag=value`): AppKit treats a bare
+  argument as a file to open and SwiftUI then launches without its window.
 - `LargePlaylistTests` prints `PERF` lines (parse/import/search/reload at up to 100k channels).
 
 ## VLCKit notes

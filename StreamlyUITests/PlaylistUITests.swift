@@ -24,7 +24,9 @@ final class PlaylistUITests: XCTestCase {
     private func launch(seed: Bool, store: String? = nil, reset: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
-        if let store { app.launchArguments += ["--ui-testing-store", store] }
+        // One token: a separate bare value would be treated by AppKit as a
+        // file to open, and the app would launch without a window.
+        if let store { app.launchArguments.append("--ui-testing-store=\(store)") }
         if reset { app.launchArguments.append("--reset-store") }
         if seed { app.launchEnvironment["STREAMLY_SEED_M3U"] = Self.fixture }
         app.launch()

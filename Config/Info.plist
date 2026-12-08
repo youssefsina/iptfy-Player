@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	Merged into the generated Info.plist (GENERATE_INFOPLIST_FILE = YES).
+	IPTV providers commonly serve playlists and channel logos over plain http
+	from hosts that can't be listed in advance, so App Transport Security must
+	allow non-TLS loads (approved by the project owner, Phase 1.1).
+	This does NOT disable certificate validation: https connections are still
+	rejected when the certificate is untrusted, expired or mismatched.
+	The add-playlist form warns when a URL is http. VLCKit streams are not
+	subject to ATS.
+	-->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+</dict>
+</plist>
