@@ -19,7 +19,7 @@ struct OnboardingView: View {
                 VStack(spacing: 6) {
                     Text("Welcome to Streamly")
                         .font(.title2.weight(.semibold))
-                    Text("Add your own IPTV playlist to start watching. Streamly doesn't include any channels or subscriptions.")
+                    Text("Sign in to your IPTV provider or add your own playlist to start watching. Streamly doesn't include any channels or subscriptions.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -28,13 +28,22 @@ struct OnboardingView: View {
 
                 VStack(spacing: 10) {
                     Button {
+                        model.xtreamLoginRequest = XtreamLoginRequest()
+                    } label: {
+                        Label("Xtream Codes Login", systemImage: PlaylistKind.xtream.symbolName)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("onboarding.xtream")
+
+                    Button {
                         model.editorRequest = EditorRequest(mode: .add)
                     } label: {
                         Label("Import M3U URL", systemImage: "link")
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("onboarding.importURL")
 
                     Button {

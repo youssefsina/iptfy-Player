@@ -53,5 +53,39 @@ let report = await URLSessionConnectionTester().testConnection(to: url("/refused
 check(report.conclusion.contains("account is active") && report.conclusion.contains("884"), "connection test explains 884")
 check(noSecrets(report.text), "connection report contains no credentials")
 
+// Xtream API over real HTTP (gzip JSON, 401, 429, 503 → retry, large list).
+func xtreamLogin(_ user: String) -> XtreamLogin {
+    let parsed = try! XtreamServer.parse("http://127.0.0.1:\(port)/xtream/").get()
+    return XtreamLogin(server: parsed.server, credentials: XtreamCredentials(username: user, password: "synthetic+pass/1"))
+}
+let fastRetry = RetryPolicy(maxAttempts: 3, baseDelay: .milliseconds(50))
+let auth = XtreamAuthenticationService(transport: downloader, retry: fastRetry)
+do {
+    let account = try await auth.authenticate(xtreamLogin("synthetic-user"))
+    check(account.status == "Active" && account.maxConnections == 1, "xtream: sign-in over gzip JSON")
+} catch { check(false, "xtream: sign-in (\(error))") }
+do { _ = try await auth.authenticate(xtreamLogin("someone-else")); check(false, "xtream: wrong user rejected") }
+catch { check((error as? XtreamError) == .authenticationFailed, "xtream: auth 0 → authentication failed") }
+do { _ = try await auth.authenticate(xtreamLogin("expired-user")); check(false, "xtream: expired rejected") }
+catch { check((error as? XtreamError)?.category == .expired, "xtream: expired account reported as expired") }
+do { _ = try await auth.authenticate(xtreamLogin("unauthorized")); check(false, "xtream: 401 rejected") }
+catch { check((error as? XtreamError)?.category == .authentication, "xtream: HTTP 401 → authentication, not retried") }
+do { _ = try await XtreamAPIClient(login: xtreamLogin("ratelimited"), transport: downloader, retry: fastRetry).liveStreams(); check(false, "xtream: 429") }
+catch { check((error as? XtreamError) == .rateLimited, "xtream: HTTP 429 → rate limited after bounded retries") }
+do {
+    let list = try await XtreamAPIClient(login: xtreamLogin("flaky"), transport: downloader, retry: fastRetry).liveStreams()
+    check(list.elements.count == 2, "xtream: 503 retried with backoff, then succeeded")
+} catch { check(false, "xtream: flaky (\(error))") }
+do {
+    let start = ContinuousClock.now
+    let list = try await XtreamAPIClient(login: xtreamLogin("big-user"), transport: downloader).liveStreams()
+    check(list.elements.count == 10_000, "xtream: 10,000 live streams fetched + decoded in \(ContinuousClock.now - start)")
+} catch { check(false, "xtream: big list (\(error))") }
+do {
+    let info = try await XtreamAPIClient(login: xtreamLogin("synthetic-user"), transport: downloader).seriesInfo(seriesID: 301)
+    check(info.seasons.first?.episodes.first?.title == "Pilot", "xtream: series details on demand")
+} catch { check(false, "xtream: series info (\(error))") }
+check(noSecrets(XtreamError.transport(.httpStatus(403)).localizedDescription), "xtream: errors contain no credentials")
+
 print(failures == 0 ? "HTTP_INTEGRATION PASS" : "HTTP_INTEGRATION FAIL (\(failures))")
 exit(failures == 0 ? 0 : 1)

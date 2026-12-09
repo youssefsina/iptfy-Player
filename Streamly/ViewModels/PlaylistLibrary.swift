@@ -21,6 +21,31 @@ struct PlaylistInfo: Identifiable, Equatable, Sendable {
     var hasEPGSource: Bool
     var currentGeneration: Int
     var createdAt: Date
+    /// Xtream account snapshot, as reported by the provider (nil = not supplied).
+    var account: AccountSnapshot?
+    var movieCount: Int
+    var seriesCount: Int
+    var movieCategoryCount: Int
+    var seriesCategoryCount: Int
+    var liveOutputFormat: String
+
+    struct AccountSnapshot: Equatable, Sendable {
+        var status: String?
+        var expiresAt: Date?
+        var createdAt: Date?
+        var isTrial: Bool?
+        var maxConnections: Int?
+        var activeConnections: Int?
+        var outputFormats: [String]
+        var timezone: String?
+        var checkedAt: Date?
+        var capabilities: XtreamCapabilities
+
+        var isExpired: Bool {
+            if status?.caseInsensitiveCompare("Expired") == .orderedSame { return true }
+            return expiresAt.map { $0 < .now } ?? false
+        }
+    }
 
     init(_ playlist: Playlist) {
         id = playlist.id
@@ -38,6 +63,21 @@ struct PlaylistInfo: Identifiable, Equatable, Sendable {
         hasEPGSource = playlist.hasEPGSource
         currentGeneration = playlist.currentGeneration
         createdAt = playlist.createdAt
+        movieCount = playlist.movieCount
+        seriesCount = playlist.seriesCount
+        movieCategoryCount = playlist.movieCategoryCount
+        seriesCategoryCount = playlist.seriesCategoryCount
+        liveOutputFormat = playlist.liveOutputFormat
+        if playlist.kind == .xtream, playlist.accountCheckedAt != nil {
+            account = AccountSnapshot(
+                status: playlist.accountStatus, expiresAt: playlist.accountExpiresAt, createdAt: playlist.accountCreatedAt,
+                isTrial: playlist.accountIsTrial, maxConnections: playlist.accountMaxConnections,
+                activeConnections: playlist.accountActiveConnections,
+                outputFormats: (playlist.accountOutputFormats ?? "").split(separator: ",").map(String.init),
+                timezone: playlist.serverTimezone, checkedAt: playlist.accountCheckedAt,
+                capabilities: XtreamCapabilities(raw: playlist.xtreamCapabilities)
+            )
+        }
     }
 }
 
@@ -56,6 +96,9 @@ final class ImportJob {
     private(set) var state: State = .running(.connecting)
     /// Sanitized request details of the last attempt (kept in memory only).
     private(set) var diagnostics: ImportDiagnostics?
+    /// Set when an Xtream sync failed (lets the login form tell an expired
+    /// account from a wrong password or a network problem).
+    private(set) var xtreamError: XtreamError?
     @ObservationIgnored fileprivate(set) var task: Task<Void, Never>?
 
     init(playlistID: UUID) { self.playlistID = playlistID }
@@ -67,9 +110,10 @@ final class ImportJob {
         state = .running(phase)
     }
 
-    fileprivate func complete(_ state: State, diagnostics: ImportDiagnostics? = nil) {
+    fileprivate func complete(_ state: State, diagnostics: ImportDiagnostics? = nil, xtreamError: XtreamError? = nil) {
         self.state = state
         self.diagnostics = diagnostics
+        self.xtreamError = xtreamError
     }
 
     /// Waits for the import (including cleanup) to finish.
@@ -103,7 +147,8 @@ final class PlaylistLibrary {
     @ObservationIgnored let database: PlaylistDatabase
     @ObservationIgnored let secrets: PlaylistSecretsStore
     @ObservationIgnored private let importer: PlaylistImporting
-    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored let xtreamAuthenticator: XtreamAuthenticating
+    @ObservationIgnored let context: ModelContext
     @ObservationIgnored private var catalogTask: Task<ChannelCatalog, Error>?
     /// Highest generation handed out per playlist in this session; ensures a
     /// cancelled import's cleanup can never delete a newer import's rows.
@@ -113,10 +158,12 @@ final class PlaylistLibrary {
     static let historyLimit = 200
     static let recentsShown = 50
 
-    init(container: ModelContainer, secrets: PlaylistSecretsStore, importer: PlaylistImporting) {
+    init(container: ModelContainer, secrets: PlaylistSecretsStore, importer: PlaylistImporting,
+         xtreamAuthenticator: XtreamAuthenticating? = nil) {
         self.database = PlaylistDatabase(container: container)
         self.secrets = secrets
         self.importer = importer
+        self.xtreamAuthenticator = xtreamAuthenticator ?? XtreamAuthenticationService(transport: URLSessionPlaylistDownloader())
         self.context = container.mainContext
         context.autosaveEnabled = false
     }
@@ -216,6 +263,92 @@ final class PlaylistLibrary {
         return playlist.id
     }
 
+    /// Adds an Xtream Codes–compatible account and starts its first sync.
+    /// Credentials go to the Keychain; the store only gets the server name.
+    @discardableResult
+    func addXtreamPlaylist(name: String, login: XtreamLogin) throws -> UUID {
+        let playlist = Playlist(name: name, kind: .xtream, sourceHint: login.server.displayName)
+        try insert(playlist, secrets: .make(xtream: login))
+        startImport(id: playlist.id, source: .xtream(login))
+        return playlist.id
+    }
+
+    /// Server and credentials of an Xtream playlist (for the edit form and
+    /// for building stream URLs). Kept out of snapshots.
+    func xtreamLogin(for id: UUID) -> XtreamLogin? {
+        (try? secrets.secrets(for: id))??.xtream
+    }
+
+    /// Replaces the server/credentials of an Xtream playlist and re-syncs.
+    /// Favorites and history survive: they're keyed by stream id.
+    func updateXtreamLogin(_ id: UUID, login: XtreamLogin) throws {
+        guard let playlist = model(id) else { return }
+        var stored = try loadSecrets(id)
+        stored.xtream = login
+        do { try secrets.save(stored, for: id) } catch { throw PlaylistImportError.secureStorage }
+        playlist.sourceHint = login.server.displayName
+        save()
+        reloadPlaylists()
+        startImport(id: id, source: .xtream(login))
+    }
+
+    /// Re-checks the account (sign-in only, no catalog download) and stores
+    /// the provider's answer. Returns the error, if any, for the UI.
+    @discardableResult
+    func reconnect(_ id: UUID) async -> XtreamError? {
+        guard let login = xtreamLogin(for: id) else { return .missingCredentials }
+        do {
+            let account = try await xtreamAuthenticator.authenticate(login)
+            if let playlist = model(id) {
+                Self.apply(account, capabilities: nil, to: playlist)
+                if playlist.status == .failed, playlist.currentGeneration > 0 {
+                    playlist.status = .ready
+                    playlist.lastErrorMessage = nil
+                }
+                save()
+                reloadPlaylists()
+            }
+            return nil
+        } catch {
+            let xtream = (XtreamError.wrap(error) as? XtreamError) ?? .transport(.network(code: (error as NSError).code))
+            if let playlist = model(id) {
+                // An account problem is the provider's current answer: record it.
+                switch xtream.category {
+                case .expired, .disabled, .authentication:
+                    playlist.accountCheckedAt = .now
+                    if case .accountExpired = xtream { playlist.accountStatus = "Expired" }
+                    if case .accountDisabled(let status) = xtream { playlist.accountStatus = status }
+                default: break
+                }
+                playlist.lastErrorMessage = xtream.localizedDescription
+                save()
+                reloadPlaylists()
+            }
+            return xtream
+        }
+    }
+
+    /// "ts" or "m3u8" for live streams of an Xtream playlist.
+    func setLiveOutputFormat(_ id: UUID, _ format: String) {
+        guard let playlist = model(id), ["ts", "m3u8"].contains(format) else { return }
+        playlist.liveOutputFormat = format
+        save()
+        reloadPlaylists()
+    }
+
+    private static func apply(_ account: XtreamAccount, capabilities: XtreamCapabilities?, to playlist: Playlist) {
+        playlist.accountStatus = account.status
+        playlist.accountExpiresAt = account.expiresAt
+        playlist.accountCreatedAt = account.createdAt
+        playlist.accountIsTrial = account.isTrial
+        playlist.accountMaxConnections = account.maxConnections
+        playlist.accountActiveConnections = account.activeConnections
+        playlist.accountOutputFormats = account.allowedOutputFormats.isEmpty ? nil : account.allowedOutputFormats.joined(separator: ",")
+        playlist.serverTimezone = account.timezone
+        playlist.accountCheckedAt = .now
+        if let capabilities { playlist.xtreamCapabilities = capabilities.raw }
+    }
+
     /// In-memory M3U text (UI tests, self-test). Not refreshable.
     @discardableResult
     func addTextPlaylist(name: String, text: String) throws -> UUID {
@@ -269,6 +402,12 @@ final class PlaylistLibrary {
                 return
             }
             startImport(id: id, source: .remote(url))
+        case .xtream:
+            guard let login = xtreamLogin(for: id) else {
+                fail(id, message: PlaylistImportError.secureStorage.localizedDescription)
+                return
+            }
+            startImport(id: id, source: .xtream(login))
         case .m3uFile:
             guard let bookmark = playlist.localFileBookmark else {
                 fail(id, message: "This playlist was imported without file access. Edit it and choose the file again.")
@@ -313,6 +452,7 @@ final class PlaylistLibrary {
         do {
             try context.delete(model: Favorite.self, where: #Predicate { $0.playlistID == id })
             try context.delete(model: PlaybackHistory.self, where: #Predicate { $0.playlistID == id })
+            try context.delete(model: PlaybackProgress.self, where: #Predicate { $0.playlistID == id })
             if let playlist = model(id) { context.delete(playlist) }
             try context.save()
         } catch {
@@ -332,9 +472,16 @@ final class PlaylistLibrary {
 
     // MARK: - Channels, favorites, history
 
+    /// The URL to play. M3U: unsealed from the store. Xtream: built now from
+    /// the Keychain credentials (never stored, never logged).
     func streamURL(for channel: ChannelSummary) throws -> URL {
         guard let stored = try secrets.secrets(for: channel.playlistID) else {
             throw PlaylistImportError.secureStorage
+        }
+        if let streamID = channel.xtreamStreamID {
+            guard let login = stored.xtream else { throw PlaylistImportError.secureStorage }
+            let format = channel.streamExtension ?? model(channel.playlistID)?.liveOutputFormat ?? "ts"
+            return login.server.liveStreamURL(login.credentials, streamID: streamID, format: format)
         }
         return try stored.cipher.open(channel.encryptedStreamURL)
     }
@@ -447,6 +594,16 @@ final class PlaylistLibrary {
         playlist.hasEPGSource = !summary.epgURLs.isEmpty
         if summary.isDirectStream, playlist.kind == .m3uURL { playlist.kind = .directStream }
         if !summary.isDirectStream, playlist.kind == .directStream { playlist.kind = .m3uURL }
+        if let xtream = summary.xtream {
+            Self.apply(xtream.account, capabilities: xtream.capabilities, to: playlist)
+            playlist.movieCount = xtream.movieCount
+            playlist.seriesCount = xtream.seriesCount
+            playlist.movieCategoryCount = xtream.movieCategoryCount
+            playlist.seriesCategoryCount = xtream.seriesCategoryCount
+            // Keep a format the user picked if the account still allows it.
+            let allowed = xtream.account.allowedOutputFormats.map { $0.lowercased() }
+            if !allowed.isEmpty, !allowed.contains(playlist.liveOutputFormat) { playlist.liveOutputFormat = xtream.liveFormat }
+        }
         if var stored = try? secrets.secrets(for: id) {
             stored.epgURLs = summary.epgURLs.map(\.absoluteString)
             try? secrets.save(stored, for: id)
@@ -467,6 +624,13 @@ final class PlaylistLibrary {
             } else {
                 playlist.status = .failed
                 playlist.lastErrorMessage = Self.message(for: error)
+                if let xtream = error as? XtreamError {
+                    switch xtream {
+                    case .accountExpired: playlist.accountStatus = "Expired"; playlist.accountCheckedAt = .now
+                    case .accountDisabled(let status): playlist.accountStatus = status; playlist.accountCheckedAt = .now
+                    default: break
+                    }
+                }
             }
             save()
             reloadPlaylists()
@@ -474,8 +638,9 @@ final class PlaylistLibrary {
         if cancelled {
             job.complete(.cancelled)
         } else {
-            let retryable = (error as? PlaylistImportError)?.isRetryable ?? true
-            job.complete(.failed(message: Self.message(for: error), retryable: retryable), diagnostics: diagnostics)
+            let retryable = (error as? PlaylistImportError)?.isRetryable ?? (error as? XtreamError)?.isRetryable ?? true
+            job.complete(.failed(message: Self.message(for: error), retryable: retryable), diagnostics: diagnostics,
+                         xtreamError: error as? XtreamError)
             let status = diagnostics?.httpStatus.map { " status=\($0)" } ?? ""
             log.error("Import failed\(status, privacy: .public): \(Self.message(for: error), privacy: .public)")
         }
@@ -495,6 +660,9 @@ final class PlaylistLibrary {
     static func message(for error: Error) -> String {
         if let importError = error as? PlaylistImportError {
             return importError.localizedDescription
+        }
+        if let xtreamError = error as? XtreamError {
+            return xtreamError.localizedDescription
         }
         // Never echo arbitrary error text verbatim: it may contain URLs.
         return Redactor.scrub("An unexpected error occurred: \(error.localizedDescription)")
@@ -535,7 +703,7 @@ final class PlaylistLibrary {
         return (try? context.fetch(descriptor)) ?? []
     }
 
-    private func save() {
+    func save() {
         do {
             try context.save()
         } catch {

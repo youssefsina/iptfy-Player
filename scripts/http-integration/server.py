@@ -8,7 +8,66 @@ import gzip
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+import threading
+from urllib.parse import urlparse, parse_qs, unquote
+
+# Xtream mock: synthetic accounts only.
+XTREAM_PASS = "synthetic+pass/1"
+TEST_STREAMS = {  # public test streams (same as TestStream.catalog)
+    "101": "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
+    "102": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+}
+FLAKY = {"count": 0}
+FLAKY_LOCK = threading.Lock()
+
+
+def xtream(user, action, q):
+    """Returns (status, payload or None, extra headers)."""
+    if user == "unauthorized":
+        return 401, None, {}
+    if user == "ratelimited":
+        return 429, None, {"Retry-After": "1"}
+    if user == "flaky":
+        with FLAKY_LOCK:
+            FLAKY["count"] += 1
+            if FLAKY["count"] % 2 == 1:
+                return 503, None, {}
+        user = "synthetic-user"
+    if user not in ("synthetic-user", "expired-user", "big-user"):
+        return 200, {"user_info": {"auth": 0}}, {}
+    if action is None:
+        expired = user == "expired-user"
+        return 200, {
+            "user_info": {"username": user, "auth": 1, "status": "Expired" if expired else "Active",
+                          "exp_date": "1600000000" if expired else "4102444800", "is_trial": "0",
+                          "active_cons": "0", "created_at": "1600000000", "max_connections": "1",
+                          "allowed_output_formats": ["m3u8", "ts"]},
+            "server_info": {"url": "127.0.0.1", "port": "0", "server_protocol": "http", "timezone": "UTC",
+                            "timestamp_now": 1700000000}}, {}
+    if action == "get_live_categories":
+        return 200, [{"category_id": "1", "category_name": "Self-Test Demo", "parent_id": 0}], {}
+    if action == "get_live_streams":
+        if user == "big-user":
+            return 200, [{"num": i + 1, "name": f"Live {i}", "stream_id": i + 1, "category_id": str(i % 20)}
+                         for i in range(10_000)], {}
+        return 200, [{"num": 1, "name": "Demo BipBop", "stream_id": "101", "category_id": "1"},
+                     {"num": "2", "name": "Demo Big Buck Bunny", "stream_id": 102, "category_id": 1}], {}
+    if action == "get_vod_categories":
+        return 200, [{"category_id": "10", "category_name": "Demo Movies"}], {}
+    if action == "get_vod_streams":
+        return 200, [{"name": "Demo Movie", "stream_id": 201, "category_id": "10", "container_extension": "mp4"},
+                     {"name": "Demo Movie 2", "stream_id": "202", "category_id": "10", "container_extension": "mkv"}], {}
+    if action == "get_vod_info":
+        return 200, {"info": {"name": "Demo Movie", "duration_secs": 596, "releasedate": "2008-05-20"},
+                     "movie_data": {"stream_id": int(q.get("vod_id", ["0"])[0]), "container_extension": "mp4"}}, {}
+    if action == "get_series_categories":
+        return 200, [{"category_id": "20", "category_name": "Demo Shows"}], {}
+    if action == "get_series":
+        return 200, [{"name": "Demo Show", "series_id": 301, "category_id": "20"}], {}
+    if action == "get_series_info":
+        return 200, {"info": {"name": "Demo Show"}, "seasons": [{"season_number": 1, "name": "Season 1"}],
+                     "episodes": {"1": [{"id": "9001", "episode_num": 1, "title": "Pilot", "container_extension": "mp4"}]}}, {}
+    return 200, [], {}
 
 PLAYLIST = """#EXTM3U url-tvg="http://epg.example.invalid/xmltv.php"
 #EXTINF:-1 tvg-id="a" tvg-logo="http://logos.example.invalid/a.png" group-title="AR | NEWS",الجزيرة مباشر
@@ -44,6 +103,23 @@ class Handler(BaseHTTPRequestHandler):
                                      "active_cons": "0", "max_connections": "1", "allowed_output_formats": ["m3u8", "ts"]},
                        "server_info": {"url": "127.0.0.1", "port": "0"}}
             self.send(200, json.dumps(account).encode(), {"Content-Type": "application/json"})
+        elif url.path == "/xtream/player_api.php":
+            status, payload, headers = xtream(user, q.get("action", [None])[0], q)
+            body = json.dumps(payload).encode() if payload is not None else b"error"
+            headers = dict(headers, **{"Content-Type": "application/json" if payload is not None else "text/plain"})
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                body = gzip.compress(body)
+                headers["Content-Encoding"] = "gzip"
+            self.send(status, body, headers)
+        elif url.path.startswith("/xtream/live/"):
+            # /xtream/live/<user>/<pass>/<id>.<ext>: only the right credentials get the stream.
+            parts = url.path.split("/")
+            if len(parts) == 6 and unquote(parts[3]) == "synthetic-user" and unquote(parts[4]) == XTREAM_PASS:
+                target = TEST_STREAMS.get(parts[5].split(".")[0])
+                if target:
+                    self.send(302, b"", {"Location": target})
+                    return
+            self.send(403, b"forbidden", {"Content-Type": "text/plain"})
         elif url.path == "/gzip/get.php":
             # Content-Type deliberately wrong: validation is by content.
             self.send(200, gzip.compress(PLAYLIST.encode()), {"Content-Type": "text/html", "Content-Encoding": "gzip"})

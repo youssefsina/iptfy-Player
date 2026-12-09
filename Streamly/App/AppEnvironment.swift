@@ -59,7 +59,8 @@ struct AppEnvironment {
         return PlaylistLibrary(
             container: modelContainer,
             secrets: PlaylistSecretsStore(store: secureStore),
-            importer: PlaylistImportService(downloader: downloader, database: database)
+            importer: PlaylistImportService(downloader: downloader, database: database),
+            xtreamAuthenticator: XtreamAuthenticationService(transport: downloader)
         )
     }
 }

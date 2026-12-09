@@ -9,6 +9,7 @@ struct RootView: View {
     @State private var isPlayerFullscreen = false
     @State private var selfTest: PlaybackSelfTest?
     @State private var playlistSelfTest: PlaylistSelfTest?
+    @State private var xtreamSelfTest: XtreamSelfTest?
 
     private var library: PlaylistLibrary { model.library }
     private var liveTV: LiveTVViewModel { model.liveTV }
@@ -58,6 +59,9 @@ struct RootView: View {
                     connectionTester: model.environment.connectionTester
                 )
             )
+        }
+        .sheet(item: $model.xtreamLoginRequest) { request in
+            XtreamLoginSheet(viewModel: XtreamLoginViewModel(library: library, playlistID: request.playlistID))
         }
         .dropDestination(for: URL.self) { urls, _ in handleDrop(urls) }
         .onChange(of: model.fullscreenRequest) { _, _ in toggleFullscreen() }
@@ -131,7 +135,11 @@ struct RootView: View {
             if let id { await library.job(for: id)?.wait() }
         }
 
-        if LaunchOptions.playlistSelfTest, playlistSelfTest == nil {
+        if let port = LaunchOptions.xtreamSelfTestPort, xtreamSelfTest == nil {
+            let test = XtreamSelfTest(liveTV: liveTV, port: port)
+            xtreamSelfTest = test
+            await test.run()
+        } else if LaunchOptions.playlistSelfTest, playlistSelfTest == nil {
             let test = PlaylistSelfTest(liveTV: liveTV)
             playlistSelfTest = test
             await test.run()

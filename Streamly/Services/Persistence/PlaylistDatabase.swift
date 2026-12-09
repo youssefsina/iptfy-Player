@@ -13,8 +13,11 @@ struct ChannelSummary: Identifiable, Hashable, Sendable {
     let logoURL: URL?
     /// Folded name + number + group + playlist name.
     let searchText: String
-    /// Still sealed; decrypted only when the channel is played.
+    /// Still sealed; decrypted only when the channel is played. Empty for Xtream.
     let encryptedStreamURL: Data
+    /// Xtream channels: the URL is built from Keychain credentials at play time.
+    var xtreamStreamID: Int? = nil
+    var streamExtension: String? = nil
 
     var ref: ChannelRef { ChannelRef(playlistID: playlistID, key: key) }
 
@@ -67,6 +70,7 @@ struct CatalogPlaylist: Sendable {
 struct ChannelWriteResult: Sendable, Equatable {
     let channelCount: Int
     let groupCount: Int
+    var duplicateCount = 0
 }
 
 /// Heavy SwiftData work (bulk inserts, batch deletes, catalog loads) on
@@ -143,6 +147,9 @@ struct PlaylistDatabase: Sendable {
         let context = ModelContext(container)
         try context.delete(model: Channel.self, where: #Predicate { $0.playlistID == playlistID && $0.generation != generation })
         try context.delete(model: ChannelGroup.self, where: #Predicate { $0.playlistID == playlistID && $0.generation != generation })
+        try context.delete(model: ContentCategory.self, where: #Predicate { $0.playlistID == playlistID && $0.generation != generation })
+        try context.delete(model: Movie.self, where: #Predicate { $0.playlistID == playlistID && $0.generation != generation })
+        try context.delete(model: Series.self, where: #Predicate { $0.playlistID == playlistID && $0.generation != generation })
         try context.save()
     }
 
@@ -152,6 +159,9 @@ struct PlaylistDatabase: Sendable {
         let context = ModelContext(container)
         try context.delete(model: Channel.self, where: #Predicate { $0.playlistID == playlistID && $0.generation == generation })
         try context.delete(model: ChannelGroup.self, where: #Predicate { $0.playlistID == playlistID && $0.generation == generation })
+        try context.delete(model: ContentCategory.self, where: #Predicate { $0.playlistID == playlistID && $0.generation == generation })
+        try context.delete(model: Movie.self, where: #Predicate { $0.playlistID == playlistID && $0.generation == generation })
+        try context.delete(model: Series.self, where: #Predicate { $0.playlistID == playlistID && $0.generation == generation })
         try context.save()
     }
 
@@ -161,6 +171,10 @@ struct PlaylistDatabase: Sendable {
         let context = ModelContext(container)
         try context.delete(model: Channel.self, where: #Predicate { $0.playlistID == playlistID })
         try context.delete(model: ChannelGroup.self, where: #Predicate { $0.playlistID == playlistID })
+        try context.delete(model: ContentCategory.self, where: #Predicate { $0.playlistID == playlistID })
+        try context.delete(model: Movie.self, where: #Predicate { $0.playlistID == playlistID })
+        try context.delete(model: Series.self, where: #Predicate { $0.playlistID == playlistID })
+        try context.delete(model: PlaybackProgress.self, where: #Predicate { $0.playlistID == playlistID })
         try context.save()
     }
 
@@ -172,9 +186,16 @@ struct PlaylistDatabase: Sendable {
         let validIDs = Array(valid.keys)
         try context.delete(model: Channel.self, where: #Predicate { !validIDs.contains($0.playlistID) })
         try context.delete(model: ChannelGroup.self, where: #Predicate { !validIDs.contains($0.playlistID) })
+        try context.delete(model: ContentCategory.self, where: #Predicate { !validIDs.contains($0.playlistID) })
+        try context.delete(model: Movie.self, where: #Predicate { !validIDs.contains($0.playlistID) })
+        try context.delete(model: Series.self, where: #Predicate { !validIDs.contains($0.playlistID) })
+        try context.delete(model: PlaybackProgress.self, where: #Predicate { !validIDs.contains($0.playlistID) })
         for (id, generation) in valid {
             try context.delete(model: Channel.self, where: #Predicate { $0.playlistID == id && $0.generation != generation })
             try context.delete(model: ChannelGroup.self, where: #Predicate { $0.playlistID == id && $0.generation != generation })
+            try context.delete(model: ContentCategory.self, where: #Predicate { $0.playlistID == id && $0.generation != generation })
+            try context.delete(model: Movie.self, where: #Predicate { $0.playlistID == id && $0.generation != generation })
+            try context.delete(model: Series.self, where: #Predicate { $0.playlistID == id && $0.generation != generation })
         }
         try context.save()
     }
@@ -211,7 +232,8 @@ struct PlaylistDatabase: Sendable {
                     id: row.id, playlistID: id, key: row.stableKey, name: row.name, number: row.number,
                     groupName: row.groupName, logoURL: row.logoURLString.flatMap(URL.init(string:)),
                     searchText: row.searchText + " " + foldedPlaylistName,
-                    encryptedStreamURL: row.encryptedStreamURL
+                    encryptedStreamURL: row.encryptedStreamURL,
+                    xtreamStreamID: row.xtreamStreamID, streamExtension: row.streamExtension
                 )
                 catalog.channels.append(summary)
                 catalog.indicesByGroup[GroupKey(playlistID: id, name: row.groupName), default: []].append(index)

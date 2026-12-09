@@ -24,6 +24,14 @@ OUT2="$(mktemp)"
 "$APP" --playlist-self-test --exit-after-self-test >"$OUT2" 2>&1 || true
 grep STREAMLY_PLAYLIST_SELFTEST "$OUT2"
 grep -q "STREAMLY_PLAYLIST_SELFTEST PASS" "$OUT2"
+echo "==> Xtream self-test (sign-in → sync → category → play via /live/ URL → switch → refresh keeps favorite)"
+OUT3="$(mktemp)"; PORTFILE="$(mktemp)"
+python3 -u scripts/http-integration/server.py >"$PORTFILE" & XSP=$!
+for _ in $(seq 50); do [[ -s "$PORTFILE" ]] && break; sleep 0.1; done
+"$APP" --xtream-self-test="$(head -1 "$PORTFILE")" --exit-after-self-test >"$OUT3" 2>&1 || true
+kill "$XSP" 2>/dev/null || true
+grep STREAMLY_XTREAM_SELFTEST "$OUT3"
+grep -q "STREAMLY_XTREAM_SELFTEST PASS" "$OUT3"
 echo "==> Real-HTTP integration check (884, gzip, redirects, large chunked playlist, connection test)"
 ./scripts/http-integration-check.sh | tail -1
 

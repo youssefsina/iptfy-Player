@@ -113,10 +113,16 @@ struct LibraryHarness {
         self.container = container
         self.store = store
         self.downloader = downloader
+        let database = PlaylistDatabase(container: container)
+        // No retry delays in tests: a retryable failure fails fast.
+        let sync = XtreamSyncService(
+            makeClient: { XtreamAPIClient(login: $0, transport: downloader, retry: .none) }, database: database
+        )
         library = PlaylistLibrary(
             container: container,
             secrets: PlaylistSecretsStore(store: store),
-            importer: PlaylistImportService(downloader: downloader, database: PlaylistDatabase(container: container))
+            importer: PlaylistImportService(downloader: downloader, database: database, xtream: sync),
+            xtreamAuthenticator: XtreamAuthenticationService(transport: downloader, retry: .none)
         )
     }
 

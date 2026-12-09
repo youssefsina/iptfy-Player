@@ -36,6 +36,8 @@ final class AppModel {
     let liveTV: LiveTVViewModel
     /// Requests from menus/onboarding for the views to act on.
     var editorRequest: EditorRequest?
+    /// Shows the Xtream Codes login sheet (add, or edit credentials).
+    var xtreamLoginRequest: XtreamLoginRequest?
     var focusSearchRequest = 0
     var fullscreenRequest = 0
 
@@ -54,6 +56,12 @@ struct EditorRequest: Identifiable, Equatable {
     var prefillFile: URL?
 }
 
+struct XtreamLoginRequest: Identifiable, Equatable {
+    let id = UUID()
+    /// nil = add a new account.
+    var playlistID: UUID?
+}
+
 struct StreamlyCommands: Commands {
     let model: AppModel
 
@@ -61,6 +69,8 @@ struct StreamlyCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Add Playlist…") { model.editorRequest = EditorRequest(mode: .add) }
                 .keyboardShortcut("n")
+            Button("Add Xtream Codes Account…") { model.xtreamLoginRequest = XtreamLoginRequest() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Refresh All Playlists") { model.library.refreshAll() }
                 .keyboardShortcut("r")
                 .disabled(model.library.playlists.isEmpty)

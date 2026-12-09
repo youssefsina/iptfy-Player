@@ -27,6 +27,9 @@ if ! xcrun swiftc -O -swift-version 6 -o "$WORK/check" \
   Streamly/Services/Playlists/SearchNormalizer.swift \
   Streamly/Services/Security/PlaylistSecrets.swift \
   Streamly/Services/Security/KeychainService.swift \
+  Streamly/Services/Xtream/LenientDecoding.swift \
+  Streamly/Services/Xtream/XtreamModels.swift \
+  Streamly/Services/Xtream/XtreamAPIClient.swift \
   scripts/http-integration/main.swift >"$WORK/compile.log" 2>&1; then
   grep -E "error" "$WORK/compile.log" | head -20
   echo "HTTP_INTEGRATION FAIL (compile)"

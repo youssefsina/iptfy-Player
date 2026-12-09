@@ -92,7 +92,7 @@ final class PlaylistSelfTest {
         finish("PASS", notes: notes)
     }
 
-    private func waitForPlayback(title: String) async -> Bool {
+    func waitForPlayback(title: String) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         let player = liveTV.player
         while ContinuousClock.now < deadline {
@@ -108,7 +108,7 @@ final class PlaylistSelfTest {
         return false
     }
 
-    private func describe(_ d: PlaybackDiagnostics) -> String {
+    func describe(_ d: PlaybackDiagnostics) -> String {
         "\(Int(d.videoSize.width))x\(Int(d.videoSize.height)),pics=\(d.displayedPictures),audioBuf=\(d.playedAudioBuffers),pos=\(String(format: "%.1f", d.positionSeconds))s"
     }
 

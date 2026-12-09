@@ -11,12 +11,20 @@ struct PlaylistSecrets: Codable, Sendable, Equatable {
     var epgURLs: [String] = []
     /// 256-bit key used to seal `Channel.encryptedStreamURL`.
     var encryptionKey: Data
+    /// Xtream accounts: server, username and password (V3; absent for M3U).
+    var xtream: XtreamLogin?
 
     static func make(sourceURL: URL?) -> PlaylistSecrets {
         PlaylistSecrets(
             sourceURL: sourceURL?.absoluteString,
             encryptionKey: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
         )
+    }
+
+    static func make(xtream: XtreamLogin) -> PlaylistSecrets {
+        var secrets = make(sourceURL: nil)
+        secrets.xtream = xtream
+        return secrets
     }
 
     var cipher: StreamURLCipher { StreamURLCipher(keyData: encryptionKey) }

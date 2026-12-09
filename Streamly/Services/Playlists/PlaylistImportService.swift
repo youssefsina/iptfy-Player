@@ -7,10 +7,15 @@ enum PlaylistSource: Sendable {
     case localFile(URL)
     /// In-memory text, used by UI tests and the playlist self-test.
     case text(String, baseURL: URL?)
+    /// An Xtream Codes–compatible account (credentials in memory only).
+    case xtream(XtreamLogin)
 }
 
 enum ImportPhase: Equatable, Sendable {
     case connecting
+    case authenticating
+    /// Downloading a catalog ("Live TV", "Movies & Series").
+    case fetching(String)
     case downloading(DownloadProgress)
     case reading
     case parsing
@@ -20,6 +25,8 @@ enum ImportPhase: Equatable, Sendable {
     var label: String {
         switch self {
         case .connecting: "Connecting…"
+        case .authenticating: "Signing in…"
+        case .fetching(let what): "Downloading \(what)…"
         case .downloading(let p):
             "Downloading… \(ByteCountFormatter.string(fromByteCount: p.receivedBytes, countStyle: .file))"
         case .reading: "Reading file…"
@@ -34,6 +41,8 @@ enum ImportPhase: Equatable, Sendable {
         switch self {
         case .downloading(let p): p.fraction.map { $0 * 0.4 }
         case .parsing: 0.45
+        case .authenticating: 0.05
+        case .fetching: 0.2
         case .saving(let done, let total): total > 0 ? 0.5 + 0.5 * Double(done) / Double(total) : nil
         case .finishing: 1
         default: nil
@@ -51,9 +60,19 @@ struct ImportSummary: Equatable, Sendable {
     var epgURLs: [URL]
     var parseDuration: Duration
     var totalDuration: Duration
+    /// Set for Xtream accounts.
+    var xtream: XtreamSyncResult? = nil
 
     var description: String {
         if isDirectStream { return "Direct stream detected — added as a single channel." }
+        if let xtream {
+            var parts = ["\(channelCount.formatted()) live channels"]
+            if xtream.capabilities.movies { parts.append("\(xtream.movieCount.formatted()) movies") }
+            if xtream.capabilities.series { parts.append("\(xtream.seriesCount.formatted()) series") }
+            if duplicateCount > 0 { parts.append("\(duplicateCount.formatted()) duplicates removed") }
+            if skippedCount > 0 { parts.append("\(skippedCount.formatted()) malformed entries skipped") }
+            return parts.joined(separator: " · ")
+        }
         var parts = ["\(channelCount.formatted()) channels", "\(groupCount.formatted()) groups"]
         if duplicateCount > 0 { parts.append("\(duplicateCount.formatted()) duplicates removed") }
         if skippedCount > 0 { parts.append("\(skippedCount.formatted()) invalid entries skipped") }
@@ -77,6 +96,15 @@ protocol PlaylistImporting: Sendable {
 struct PlaylistImportService: PlaylistImporting {
     let downloader: PlaylistDownloading
     let database: PlaylistDatabase
+    let xtream: XtreamSyncing
+
+    init(downloader: PlaylistDownloading, database: PlaylistDatabase, xtream: XtreamSyncing? = nil) {
+        self.downloader = downloader
+        self.database = database
+        self.xtream = xtream ?? XtreamSyncService(
+            makeClient: { XtreamAPIClient(login: $0, transport: downloader) }, database: database
+        )
+    }
 
     static let playlistExtensions: Set<String> = ["m3u", "m3u8"]
 
@@ -89,6 +117,9 @@ struct PlaylistImportService: PlaylistImporting {
         cipher: StreamURLCipher,
         progress: @escaping @Sendable (ImportPhase) -> Void
     ) async throws -> ImportSummary {
+        if case .xtream(let login) = source {
+            return try await xtream.sync(login, playlistID: playlistID, generation: generation, progress: progress)
+        }
         let clock = ContinuousClock()
         let started = clock.now
 
@@ -121,6 +152,8 @@ struct PlaylistImportService: PlaylistImporting {
             text = value
             baseURL = base
             isLocal = base?.isFileURL ?? false
+        case .xtream:
+            preconditionFailure("handled above")
         }
         try Task.checkCancellation()
 

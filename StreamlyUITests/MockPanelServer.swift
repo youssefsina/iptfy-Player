@@ -9,6 +9,9 @@ import Network
 /// - `/refused/get.php`: `HTTP/1.1 884 Unknown` with an HTML explanation
 /// - `/refused/player_api.php`: an active Xtream account (JSON)
 /// - `/ok/get.php`: a small M3U Plus playlist
+/// - `/xtream/player_api.php`: an Xtream-compatible API. Username `good` is
+///   active, `expired` is expired, `slow` is active but its channel list takes
+///   `slowDelay` seconds; anything else gets `auth: 0`.
 final class MockPanelServer: @unchecked Sendable {
     static let playlist = """
     #EXTM3U
@@ -76,6 +79,7 @@ final class MockPanelServer: @unchecked Sendable {
         let components = URLComponents(string: target)
         let path = components?.path ?? target
         let user = components?.queryItems?.first { $0.name == "username" }?.value ?? ""
+        let action = components?.queryItems?.first { $0.name == "action" }?.value
 
         let (status, reason, type, body): (Int, String, String, String)
         switch path {
@@ -88,12 +92,59 @@ final class MockPanelServer: @unchecked Sendable {
             """)
         case "/ok/get.php":
             (status, reason, type, body) = (200, "OK", "application/octet-stream", Self.playlist)
+        case "/xtream/player_api.php":
+            (status, reason, type, body) = (200, "OK", "application/json", Self.xtream(user: user, action: action))
+            if user == "slow", action == "get_live_streams" {
+                let payload = Data(body.utf8)
+                let header = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
+                queue.asyncAfter(deadline: .now() + Self.slowDelay) {
+                    connection.send(content: Data(header.utf8) + payload, completion: .contentProcessed { _ in connection.cancel() })
+                }
+                return
+            }
         default:
             (status, reason, type, body) = (404, "Not Found", "text/plain", "not found")
         }
         let payload = Data(body.utf8)
         let header = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
         connection.send(content: Data(header.utf8) + payload, completion: .contentProcessed { _ in connection.cancel() })
+    }
+}
+
+extension MockPanelServer {
+    static let slowDelay: TimeInterval = 20
+
+    static func xtream(user: String, action: String?) -> String {
+        guard ["good", "expired", "slow"].contains(user) else {
+            return #"{"user_info":{"auth":0}}"#
+        }
+        switch action {
+        case nil:
+            let (status, exp) = user == "expired" ? ("Expired", "1600000000") : ("Active", "4102444800")
+            return """
+            {"user_info":{"username":"\(user)","auth":1,"status":"\(status)","exp_date":"\(exp)","is_trial":"0","active_cons":"0",
+             "created_at":"1600000000","max_connections":"2","allowed_output_formats":["m3u8","ts"]},
+             "server_info":{"url":"127.0.0.1","port":"80","server_protocol":"http","timezone":"UTC","timestamp_now":1700000000}}
+            """
+        case "get_live_categories":
+            return #"[{"category_id":"1","category_name":"Mock News","parent_id":0},{"category_id":"2","category_name":"Mock Sports","parent_id":0}]"#
+        case "get_live_streams":
+            return #"""
+            [{"num":1,"name":"Xtream News One","stream_id":101,"stream_icon":"","epg_channel_id":"n1","category_id":"1"},
+             {"num":"2","name":"Xtream News Two","stream_id":"102","category_id":"1"},
+             {"num":3,"name":"Xtream Sports","stream_id":103,"category_id":"2"}]
+            """#
+        case "get_vod_categories":
+            return #"[{"category_id":"10","category_name":"Mock Movies"}]"#
+        case "get_vod_streams":
+            return #"[{"name":"Mock Movie","stream_id":201,"category_id":"10","container_extension":"mp4"},{"name":"Mock Movie 2","stream_id":202,"category_id":"10","container_extension":"mkv"}]"#
+        case "get_series_categories":
+            return #"[{"category_id":"20","category_name":"Mock Shows"}]"#
+        case "get_series":
+            return #"[{"name":"Mock Show","series_id":301,"category_id":"20"}]"#
+        default:
+            return "[]"
+        }
     }
 }
 

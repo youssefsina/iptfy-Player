@@ -21,12 +21,17 @@ enum LaunchOptions {
 
     static var playbackSelfTest: Bool { arguments.contains("--playback-self-test") }
     static var playlistSelfTest: Bool { arguments.contains("--playlist-self-test") }
+    /// `--xtream-self-test=<port>`: Xtream sign-in → sync → play against the
+    /// local mock panel (scripts/http-integration/server.py) on 127.0.0.1.
+    static var xtreamSelfTestPort: Int? {
+        value(of: "--xtream-self-test").flatMap(Int.init).flatMap { (1...65535).contains($0) ? $0 : nil }
+    }
     static var exitAfterSelfTest: Bool { arguments.contains("--exit-after-self-test") }
     static var uiTesting: Bool { arguments.contains("--ui-testing") }
     static var resetStore: Bool { arguments.contains("--reset-store") }
 
     /// Self-tests and UI tests never touch the user's library or Keychain.
-    static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest }
+    static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest || xtreamSelfTestPort != nil }
 
     static var uiTestingStoreName: String? { value(of: "--ui-testing-store") }
 
