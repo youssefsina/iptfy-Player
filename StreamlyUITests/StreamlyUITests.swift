@@ -8,11 +8,15 @@ final class StreamlyUITests: XCTestCase {
     @MainActor
     func testLaunchShowsSidebarAndPlayerControls() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launchEnvironment["STREAMLY_SEED_M3U"] = PlaylistUITests.fixture
         app.launch()
 
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.mainWindow.waitForExistence(timeout: 10))
+        // Developer test streams are listed in Debug builds.
         XCTAssertTrue(app.staticTexts["Apple BipBop (HLS, fMP4)"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["player.playPause"].exists)
+        app.openLiveTV()
+        XCTAssertTrue(app.buttons["player.playPause"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["player.playPause"].isEnabled, "Controls are disabled until a stream is selected")
     }
 }

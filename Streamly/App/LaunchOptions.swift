@@ -31,7 +31,14 @@ enum LaunchOptions {
     static var resetStore: Bool { arguments.contains("--reset-store") }
 
     /// Self-tests and UI tests never touch the user's library or Keychain.
-    static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest || xtreamSelfTestPort != nil }
+    /// `--vod-self-test=<port>`: movies & series end to end (sign-in → sync →
+    /// movie playback, seek, resume persistence → episode → next episode)
+    /// against the local mock panel on 127.0.0.1.
+    static var vodSelfTestPort: Int? {
+        value(of: "--vod-self-test").flatMap(Int.init).flatMap { (1...65535).contains($0) ? $0 : nil }
+    }
+
+    static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil }
 
     static var uiTestingStoreName: String? { value(of: "--ui-testing-store") }
 

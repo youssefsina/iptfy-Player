@@ -49,7 +49,7 @@ Never force-push. If no remote is configured, report it instead of skipping the 
 - Views: SwiftUI, thin, bind to `@Observable` view models.
 - ViewModels: `@MainActor @Observable final class`, dependencies injected via init as protocols.
 - Services: protocol + concrete implementation; register concrete ones in `App/AppEnvironment.swift`.
-- Models: versioned SwiftData schema. Never edit a shipped `StreamlySchemaVn`: copy it to
+- Models: versioned SwiftData schema (current: V4). Never edit a shipped `StreamlySchemaVn`: copy it to
   `Vn+1`, move the typealiases, add a `MigrationStage` in `StreamlyMigrationPlan`, and add a
   migration test (see `MigrationTests`). New attributes need inline defaults.
 - Views get value snapshots (`PlaylistInfo`, `ChannelSummary`), never live `@Model` objects.
@@ -61,6 +61,21 @@ Never force-push. If no remote is configured, report it instead of skipping the 
   Credentials live only in `PlaylistSecrets.xtream`; build stream URLs with `XtreamServer` at
   play time, never store or log them. Never retry 401/403/auth answers or work around
   expired/disabled accounts. Live stable keys are `x:<stream_id>`, movies `m:<id>`, series `s:<id>`.
+- Movies & Series (docs/vod.md): grids page from the store via `CatalogBrowserViewModel`
+  (`PlaylistDatabase+Catalog`); never load a whole VOD library into memory. Details are fetched
+  on demand through `VODDetailsCache`. Seasons/episodes go through `EpisodeNavigator`.
+  `VODPlaybackController` owns movie/episode playback and progress; thresholds live in
+  `ProgressPolicy` (don't hard-code them). Favorites/history/progress are keyed
+  `(playlistID, key)` with a kind (`LibraryItemKind`); episode keys are `e:<id>`.
+- One video view: the VOD player is an overlay; Live TV's `PlayerScreen` gets
+  `showsSurface: false` while it's up. Never host the engine's view twice.
+- Artwork goes through `ArtworkLoader` (validated http(s) URLs, hashed cache names, no
+  cookies/credentials, no logging of image URLs).
+- Single-key shortcuts live in `PlayerKeyboardController` and must not fire while typing.
+- Navigation: `AppSection` / `AppNavigation`; settings: `AppSettings` (UserDefaults, isolated
+  suite in UI tests/self-tests). No sensitive data in Settings.
+- M3U entries become movies only via `M3UContentClassifier` (strict `/movie/…/<id>.<ext>`);
+  never classify by name or group.
 - New files dropped into `Streamly/`, `StreamlyTests/`, `StreamlyUITests/` are picked up
   automatically (synchronized groups); no need to edit project.pbxproj for sources.
 
@@ -69,15 +84,20 @@ Never force-push. If no remote is configured, report it instead of skipping the 
 ./scripts/fetch-vlckit.sh   # once per clone
 xcodebuild -project Streamly.xcodeproj -scheme Streamly -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData build
 xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData -only-testing:StreamlyTests
-./scripts/verify.sh         # build + all tests + playback & playlist self-tests (must print both PASS lines)
+./scripts/verify.sh         # build + all tests + playback, playlist, Xtream and VOD self-tests (all must PASS)
 ```
 
 ## Testing
 - Unit tests use Swift Testing (`import Testing`, `@Test`, `#expect`); UI tests use XCTest.
 - Test view models with `MockPlaybackEngine`, never with real network streams.
 - Keychain tests must use a unique `service` name and clean up.
-- After changing playback code, run both self-tests (`--playback-self-test` and
-  `--playlist-self-test`, each with `--exit-after-self-test`).
+- After changing playback code, run the self-tests (`--playback-self-test`,
+  `--playlist-self-test`, and `--vod-self-test=<port>` against scripts/http-integration/server.py,
+  each with `--exit-after-self-test`).
+- UI tests navigate with `app.openLiveTV()` / `app.openSection("sidebar.movies")`
+  (StreamlyUITests/UITestNavigation.swift); Live TV categories are `app.liveCategories`.
+- VOD tests: `XtreamPanel.serveDetails`/`seriesInfo` (VODTestSupport.swift), `FakeArtworkFetcher`,
+  `makeTestSettings()`. `VODPerformanceTests` prints `PERF vod` lines.
 - Library/import tests use `LibraryHarness` + `MockDownloader` (TestSupport.swift); network
   error mapping uses `StubURLProtocol`. UI tests launch with `--ui-testing` (isolated store,
   in-memory secrets) and seed via `STREAMLY_SEED_M3U`; fixtures use `.invalid` hosts.

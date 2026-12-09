@@ -407,6 +407,9 @@ struct XtreamMovieInfo: Decodable, Equatable, Sendable {
     var backdropURL: String?
     var trailer: String?
     var containerExtension: String?
+    /// Original-language title when the provider gives one ("o_name").
+    var originalName: String?
+    var country: String?
 
     init(from decoder: Decoder) throws {
         let root = try decoder.container(keyedBy: AnyCodingKey.self)
@@ -429,6 +432,8 @@ struct XtreamMovieInfo: Decodable, Equatable, Sendable {
         backdropURL = Lenient.webURL(info?.strings("backdrop_path").first)
         trailer = info?.string("youtube_trailer")
         containerExtension = data?.string("container_extension")
+        originalName = ProviderText.clean(info?.string("o_name", "original_name"), limit: 300)
+        country = ProviderText.clean(info?.string("country"), limit: 200)
     }
 
     /// "01:52:30" → seconds.

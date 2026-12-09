@@ -132,11 +132,28 @@ final class PlaylistLibrary {
     private(set) var catalogRevision = 0
     private(set) var isLoadingCatalog = false
     private(set) var hasBootstrapped = false
-    /// Newest first.
+    /// Live TV channel favorites, newest first.
     private(set) var favorites: [ChannelRef] = []
+    /// Every favorite (channels, movies, series, episodes).
     private(set) var favoriteSet: Set<ChannelRef> = []
-    /// Most recent first.
+    /// Every favorite with its display information, newest first.
+    var favoriteItems: [LibraryEntry] = []
+    /// Recently watched channels, most recent first.
     private(set) var recents: [ChannelRef] = []
+    /// Recently watched channels, movies and episodes, most recent first.
+    var historyItems: [LibraryEntry] = []
+    /// Unfinished movies and episodes, most recent first.
+    var continueWatching: [ProgressEntry] = []
+    /// Increments whenever playback progress is written.
+    var progressRevision = 0
+    /// Resume and completion thresholds (see `ProgressPolicy`).
+    @ObservationIgnored var progressPolicy = ProgressPolicy.standard
+    /// Fetch-on-demand Xtream client (details); injectable for tests.
+    @ObservationIgnored var makeXtreamClient: (XtreamLogin) -> any XtreamAPI = {
+        XtreamAPIClient(login: $0, transport: URLSessionPlaylistDownloader())
+    }
+    /// Movie/series details cache.
+    @ObservationIgnored let details = VODDetailsCache()
     private(set) var jobs: [UUID: ImportJob] = [:]
     /// Last non-import error (delete/save failures…), user-facing.
     var lastError: String?
@@ -155,8 +172,9 @@ final class PlaylistLibrary {
     @ObservationIgnored private var issuedGenerations: [UUID: Int] = [:]
     @ObservationIgnored private let log = Logger(subsystem: "dev.streamly.Streamly", category: "Library")
 
-    static let historyLimit = 200
+    static let historyLimit = 500
     static let recentsShown = 50
+    static let historyShown = 200
 
     init(container: ModelContainer, secrets: PlaylistSecretsStore, importer: PlaylistImporting,
          xtreamAuthenticator: XtreamAuthenticating? = nil) {
@@ -230,12 +248,43 @@ final class PlaylistLibrary {
     }
 
     func reloadFavoritesAndHistory() {
+        reloadFavorites()
+        reloadHistory()
+        reloadContinueWatching()
+    }
+
+    /// Only favorites (a favorite toggle doesn't need history or progress).
+    func reloadFavorites() {
         let favoriteRows = (try? context.fetch(FetchDescriptor<Favorite>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
-        favorites = favoriteRows.map { ChannelRef(playlistID: $0.playlistID, key: $0.channelKey) }
-        favoriteSet = Set(favorites)
+        favoriteItems = favoriteRows.map(LibraryEntry.init)
+        favorites = favoriteItems.filter { $0.kind == .channel }.map(\.ref)
+        favoriteSet = Set(favoriteItems.map(\.ref))
+    }
+
+    /// Updates the in-memory lists after adding a favorite (newest first),
+    /// instead of refetching every favorite on each click.
+    func applyFavoriteInsertion(_ entry: LibraryEntry) {
+        favoriteItems.removeAll { $0.ref == entry.ref }
+        favoriteItems.insert(entry, at: 0)
+        favoriteSet.insert(entry.ref)
+        if entry.kind == .channel {
+            favorites.removeAll { $0 == entry.ref }
+            favorites.insert(entry.ref, at: 0)
+        }
+    }
+
+    func applyFavoriteRemoval(_ ref: ChannelRef) {
+        favoriteItems.removeAll { $0.ref == ref }
+        favorites.removeAll { $0 == ref }
+        favoriteSet.remove(ref)
+    }
+
+    /// Only the newest history entries shown in the UI.
+    func reloadHistory() {
         var historyDescriptor = FetchDescriptor<PlaybackHistory>(sortBy: [SortDescriptor(\.lastWatchedAt, order: .reverse)])
-        historyDescriptor.fetchLimit = Self.recentsShown
-        recents = ((try? context.fetch(historyDescriptor)) ?? []).map { ChannelRef(playlistID: $0.playlistID, key: $0.channelKey) }
+        historyDescriptor.fetchLimit = Self.historyShown
+        historyItems = ((try? context.fetch(historyDescriptor)) ?? []).map(LibraryEntry.init)
+        recents = Array(historyItems.lazy.filter { $0.kind == .channel }.map(\.ref).prefix(Self.recentsShown))
     }
 
     func playlist(_ id: UUID) -> PlaylistInfo? { playlists.first { $0.id == id } }
@@ -346,7 +395,7 @@ final class PlaylistLibrary {
 
     /// "ts" or "m3u8" for live streams of an Xtream playlist.
     func setLiveOutputFormat(_ id: UUID, _ format: String) {
-        guard let playlist = model(id), ["ts", "m3u8"].contains(format) else { return }
+        guard let playlist = model(id), LiveOutputFormat(rawValue: format) != nil else { return }
         playlist.liveOutputFormat = format
         save()
         reloadPlaylists()
@@ -463,6 +512,7 @@ final class PlaylistLibrary {
             job.task?.cancel()
             await job.wait()
         }
+        await details.invalidate(playlistID: id)
         jobs[id] = nil
         onPlaylistRemoved?(id)
         do {
@@ -496,7 +546,7 @@ final class PlaylistLibrary {
         }
         if let streamID = channel.xtreamStreamID {
             guard let login = stored.xtream else { throw PlaylistImportError.secureStorage }
-            let format = channel.streamExtension ?? model(channel.playlistID)?.liveOutputFormat ?? "ts"
+            let format = channel.streamExtension ?? resolvedLiveFormat(channel.playlistID)
             return login.server.liveStreamURL(login.credentials, streamID: streamID, format: format)
         }
         return try stored.cipher.open(channel.encryptedStreamURL)
@@ -508,11 +558,14 @@ final class PlaylistLibrary {
         let playlistID = channel.playlistID, key = channel.key
         if favoriteSet.contains(channel.ref) {
             try? context.delete(model: Favorite.self, where: #Predicate { $0.playlistID == playlistID && $0.channelKey == key })
+            save()
+            applyFavoriteRemoval(channel.ref)
         } else {
-            context.insert(Favorite(playlistID: playlistID, channelKey: key, channelName: channel.name))
+            let row = Favorite(playlistID: playlistID, channelKey: key, channelName: channel.name)
+            context.insert(row)
+            save()
+            applyFavoriteInsertion(LibraryEntry(row))
         }
-        save()
-        reloadFavoritesAndHistory()
     }
 
     func recordPlayback(_ channel: ChannelSummary) {
@@ -528,18 +581,18 @@ final class PlaylistLibrary {
         }
         save()
         trimHistory()
-        reloadFavoritesAndHistory()
+        reloadHistory()
     }
 
     func clearHistory() {
         try? context.delete(model: PlaybackHistory.self)
         save()
-        reloadFavoritesAndHistory()
+        reloadHistory()
     }
 
     /// Keeps the newest `historyLimit` entries. Runs on saved data only:
     /// `fetchOffset` is not applied to unsaved inserts.
-    private func trimHistory() {
+    func trimHistory() {
         guard let count = try? context.fetchCount(FetchDescriptor<PlaybackHistory>()), count > Self.historyLimit else { return }
         var descriptor = FetchDescriptor<PlaybackHistory>(sortBy: [SortDescriptor(\.lastWatchedAt, order: .forward)])
         descriptor.fetchLimit = count - Self.historyLimit
@@ -599,6 +652,8 @@ final class PlaylistLibrary {
             try? await database.deleteAll(playlistID: id)
             return
         }
+        // New catalog: cached details may describe removed or changed titles.
+        await details.invalidate(playlistID: id)
         playlist.currentGeneration = generation
         playlist.status = .ready
         playlist.lastErrorMessage = nil
@@ -610,6 +665,12 @@ final class PlaylistLibrary {
         playlist.hasEPGSource = !summary.epgURLs.isEmpty
         if summary.isDirectStream, playlist.kind == .m3uURL { playlist.kind = .directStream }
         if !summary.isDirectStream, playlist.kind == .directStream { playlist.kind = .m3uURL }
+        if summary.xtream == nil {
+            playlist.movieCount = summary.m3uMovieCount
+            playlist.movieCategoryCount = summary.m3uMovieCategoryCount
+            playlist.seriesCount = 0
+            playlist.seriesCategoryCount = 0
+        }
         if let xtream = summary.xtream {
             Self.apply(xtream.account, capabilities: xtream.capabilities, to: playlist)
             playlist.movieCount = xtream.movieCount
@@ -618,7 +679,8 @@ final class PlaylistLibrary {
             playlist.seriesCategoryCount = xtream.seriesCategoryCount
             // Keep a format the user picked if the account still allows it.
             let allowed = xtream.account.allowedOutputFormats.map { $0.lowercased() }
-            if !allowed.isEmpty, !allowed.contains(playlist.liveOutputFormat) { playlist.liveOutputFormat = xtream.liveFormat }
+            if !allowed.isEmpty, playlist.liveOutputFormat != LiveOutputFormat.automatic.rawValue,
+               !allowed.contains(playlist.liveOutputFormat) { playlist.liveOutputFormat = xtream.liveFormat }
         }
         if var stored = try? secrets.secrets(for: id) {
             stored.epgURLs = summary.epgURLs.map(\.absoluteString)
@@ -708,7 +770,7 @@ final class PlaylistLibrary {
         return stored
     }
 
-    private func model(_ id: UUID) -> Playlist? {
+    func model(_ id: UUID) -> Playlist? {
         var descriptor = FetchDescriptor<Playlist>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         return try? context.fetch(descriptor).first

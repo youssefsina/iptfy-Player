@@ -20,6 +20,32 @@ struct PlaybackDiagnostics: Equatable, Sendable {
     var displayedPictures = 0
     var decodedAudioBlocks = 0
     var playedAudioBuffers = 0
+    /// Length of the media in seconds (0 when unknown, e.g. live streams).
+    var durationSeconds: Double = 0
+    /// Whether the engine can seek in the current media.
+    var isSeekable = false
+}
+
+/// Picture shape choices of the player.
+enum VideoAspect: String, CaseIterable, Identifiable, Sendable {
+    case automatic
+    /// Fill the view, cropping the picture as needed.
+    case fill
+    case ratio16x9 = "16:9"
+    case ratio4x3 = "4:3"
+    case ratio21x9 = "2.35:1"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .automatic: "Original"
+        case .fill: "Fill Window"
+        case .ratio16x9: "16:9"
+        case .ratio4x3: "4:3"
+        case .ratio21x9: "2.35:1"
+        }
+    }
 }
 
 /// An audio or subtitle track exposed by the engine.
@@ -53,12 +79,22 @@ protocol PlaybackEngine: AnyObject {
     /// The view the engine renders video into.
     var videoView: NSView { get }
 
-    /// Starts `url`, first tearing down any current media so only one
-    /// stream connection exists at a time.
-    func play(url: URL)
+    /// Playback speed (1 = normal). Applies to seekable media.
+    var rate: Float { get set }
+    var aspect: VideoAspect { get set }
+
+    /// Starts `url` (at `startAt` seconds for on-demand media), first tearing
+    /// down any current media so only one stream connection exists at a time.
+    func play(url: URL, startAt: Double?)
     func pause()
     func resume()
     func stop()
+    /// Seeks on-demand media; ignored when the media isn't seekable.
+    func seek(to seconds: Double)
     func selectAudioTrack(id: Int)
     func selectSubtitleTrack(id: Int)
+}
+
+extension PlaybackEngine {
+    func play(url: URL) { play(url: url, startAt: nil) }
 }

@@ -4,14 +4,19 @@ struct PlayerScreen: View {
     @Bindable var viewModel: PlayerViewModel
     var liveTV: LiveTVViewModel?
     var isFullscreen = false
+    /// False while the movie player owns the video view (only one place
+    /// may host it).
+    var showsSurface = true
     var onToggleFullscreen: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
                 Color.black
-                VideoSurfaceView(videoView: viewModel.videoView)
-                overlay
+                if showsSurface {
+                    VideoSurfaceView(videoView: viewModel.videoView)
+                    overlay
+                }
             }
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { if viewModel.canControl { onToggleFullscreen() } }
@@ -33,7 +38,7 @@ struct PlayerScreen: View {
             PlayerMessageView(systemImage: "lock.trianglebadge.exclamationmark", title: "Can't Play Channel", message: message) {
                 EmptyView()
             }
-        } else if !viewModel.canControl {
+        } else if !viewModel.canControl || viewModel.isOnDemand {
             ContentUnavailableView(
                 "No Stream Selected",
                 systemImage: "play.tv",
@@ -119,8 +124,7 @@ struct PlayerControlsView: View {
                 Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
                     .frame(width: 20)
             }
-            // Space toggles playback, except while typing in the search field.
-            .keyboardShortcut(liveTV?.isSearchFocused == true ? nil : KeyboardShortcut(.space, modifiers: []))
+            // Space is handled by PlayerKeyboardController (never while typing).
             .disabled(!viewModel.canControl)
             .help(viewModel.isPlaying ? "Pause (Space)" : "Play (Space)")
             .accessibilityIdentifier("player.playPause")

@@ -83,7 +83,9 @@ do {
 } catch { check(false, "xtream: big list (\(error))") }
 do {
     let info = try await XtreamAPIClient(login: xtreamLogin("synthetic-user"), transport: downloader).seriesInfo(seriesID: 301)
-    check(info.seasons.first?.episodes.first?.title == "Pilot", "xtream: series details on demand")
+    // The mock lists season 1 out of order (the app sorts it): check content, not position.
+    let season1 = info.seasons.first { $0.number == 1 }?.episodes.map(\.title) ?? []
+    check(Set(season1) == ["Pilot", "Second"] && info.seasons.count == 3, "xtream: series details on demand")
 } catch { check(false, "xtream: series info (\(error))") }
 check(noSecrets(XtreamError.transport(.httpStatus(403)).localizedDescription), "xtream: errors contain no credentials")
 

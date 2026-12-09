@@ -55,18 +55,28 @@ def xtream(user, action, q):
     if action == "get_vod_categories":
         return 200, [{"category_id": "10", "category_name": "Demo Movies"}], {}
     if action == "get_vod_streams":
-        return 200, [{"name": "Demo Movie", "stream_id": 201, "category_id": "10", "container_extension": "mp4"},
+        return 200, [{"name": "Demo Movie", "stream_id": 201, "category_id": "10", "container_extension": "m3u8",
+                      "rating": "7.5", "added": "1700000000", "stream_icon": ""},
                      {"name": "Demo Movie 2", "stream_id": "202", "category_id": "10", "container_extension": "mkv"}], {}
     if action == "get_vod_info":
-        return 200, {"info": {"name": "Demo Movie", "duration_secs": 596, "releasedate": "2008-05-20"},
-                     "movie_data": {"stream_id": int(q.get("vod_id", ["0"])[0]), "container_extension": "mp4"}}, {}
+        return 200, {"info": {"name": "Demo Movie", "o_name": "Demo Movie (Original)", "duration_secs": 596,
+                              "releasedate": "2008-05-20", "genre": "Animation", "director": "Demo Director",
+                              "cast": "Demo Cast", "plot": "A synthetic movie for the self-test."},
+                     "movie_data": {"stream_id": int(q.get("vod_id", ["0"])[0]), "container_extension": "m3u8"}}, {}
     if action == "get_series_categories":
         return 200, [{"category_id": "20", "category_name": "Demo Shows"}], {}
     if action == "get_series":
         return 200, [{"name": "Demo Show", "series_id": 301, "category_id": "20"}], {}
     if action == "get_series_info":
-        return 200, {"info": {"name": "Demo Show"}, "seasons": [{"season_number": 1, "name": "Season 1"}],
-                     "episodes": {"1": [{"id": "9001", "episode_num": 1, "title": "Pilot", "container_extension": "mp4"}]}}, {}
+        # Two seasons and specials; season 1 lists its episodes out of order.
+        return 200, {"info": {"name": "Demo Show", "plot": "A synthetic series."},
+                     "seasons": [{"season_number": 1, "name": "Season 1"}, {"season_number": 2, "name": "Season 2"},
+                                 {"season_number": 0, "name": "Specials"}],
+                     "episodes": {"1": [{"id": "9002", "episode_num": 2, "title": "Second", "container_extension": "m3u8"},
+                                        {"id": "9001", "episode_num": 1, "title": "Pilot", "container_extension": "m3u8",
+                                         "info": {"duration_secs": 596}}],
+                                  "2": [{"id": "9003", "episode_num": 1, "title": "Season Two Opener", "container_extension": "m3u8"}],
+                                  "0": [{"id": "9100", "episode_num": 1, "title": "Behind the Scenes", "container_extension": "m3u8"}]}}, {}
     return 200, [], {}
 
 PLAYLIST = """#EXTM3U url-tvg="http://epg.example.invalid/xmltv.php"
@@ -119,6 +129,13 @@ class Handler(BaseHTTPRequestHandler):
                 if target:
                     self.send(302, b"", {"Location": target})
                     return
+            self.send(403, b"forbidden", {"Content-Type": "text/plain"})
+        elif url.path.startswith("/xtream/movie/") or url.path.startswith("/xtream/series/"):
+            # Movies and episodes: the public Big Buck Bunny VOD stream (seekable, ~10 min).
+            parts = url.path.split("/")
+            if len(parts) == 6 and unquote(parts[3]) == "synthetic-user" and unquote(parts[4]) == XTREAM_PASS:
+                self.send(302, b"", {"Location": TEST_STREAMS["102"]})
+                return
             self.send(403, b"forbidden", {"Content-Type": "text/plain"})
         elif url.path == "/gzip/get.php":
             # Content-Type deliberately wrong: validation is by content.

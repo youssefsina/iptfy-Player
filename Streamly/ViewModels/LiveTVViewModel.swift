@@ -164,6 +164,12 @@ final class LiveTVViewModel {
         library.recordPlayback(channel)
     }
 
+    /// Another player (movies/episodes) took the engine: forget the channel.
+    func releasePlayer() {
+        currentRef = nil
+        playbackError = nil
+    }
+
     func playSample(_ stream: TestStream) {
         playbackError = nil
         currentRef = nil

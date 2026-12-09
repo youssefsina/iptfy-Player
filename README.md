@@ -3,10 +3,12 @@
 A native macOS IPTV player for personal use — Swift, SwiftUI, SwiftData and VLCKit.
 No Electron, web views, cross-platform frameworks or backend.
 
-> Status: **Phase 2 — Xtream Codes.** Sign in to an Xtream Codes–compatible
-> provider or import your own M3U/M3U8 playlist (URL or file), browse
-> categories, search, favorite and watch channels. The Movies & Series browser
-> is next on the [roadmap](ROADMAP.md).
+> Status: **Phase 3 — Movies & Series.** Sign in to an Xtream Codes–compatible
+> provider or import your own M3U/M3U8 playlist (URL or file). Watch live
+> channels; browse movies and series in poster grids with details, seasons
+> and episodes; resume where you stopped (Continue Watching); auto-play the
+> next episode; keep favorites and history of everything; search the whole
+> library. EPG is next on the [roadmap](ROADMAP.md). Details: [docs/vod.md](docs/vod.md).
 > Streamly ships with no channels or subscriptions — only content you provide.
 
 ## Requirements
@@ -68,6 +70,12 @@ python3 -u scripts/http-integration/server.py   # prints a port; then:
 build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
   --xtream-self-test=<port> --exit-after-self-test
 
+# End-to-end Movies & Series check against the same mock panel (real playback of a
+# public VOD test stream): grid → sort → search → details → play → seek → pause →
+# Continue Watching → resume → series seasons → episode ends → auto next episode
+build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
+  --vod-self-test=<port> --exit-after-self-test
+
 # Real HTTP against a local mock IPTV panel (HTTP 884, gzip, redirects,
 # 200k-channel chunked playlist, connection test, Xtream API: 401/429/503,
 # 10k live list); synthetic data only
@@ -102,18 +110,32 @@ Views (SwiftUI)  ──binds──▶  ViewModels (@Observable, @MainActor)
     `PlaylistImporting` → `PlaylistImportService`.
   - `PlaylistDatabase`: bulk inserts, batch deletes and catalog loads on
     background `ModelContext`s (`@concurrent`, never on the main actor).
-  - `LogoImageLoader`: memory + disk cache, ≤ 6 concurrent requests, thumbnails.
+  - `ArtworkLoader`: posters, backdrops and logos — memory + disk cache (size set
+    in Settings), ≤ 6 concurrent requests, coalescing, cancellation, downsampling,
+    retry, corrupt-image detection, expiry; hashed file names, no cookies/credentials.
+  - VOD: `VODDetailsCache` (on-demand details), `EpisodeNavigator` (seasons,
+    specials, next/previous, what to play), `M3UContentClassifier`.
+  - `AppSettings` (UserDefaults): appearance, startup screen, playback, cache.
   - Xtream (see [docs/xtream.md](docs/xtream.md)): `XtreamAPI` →
     `XtreamAPIClient`, `XtreamAuthenticating` → `XtreamAuthenticationService`,
     `XtreamSyncing` → `XtreamSyncService`; lenient models in `XtreamModels.swift`.
 - **ViewModels** — `PlaylistLibrary` (playlists, imports, catalog, favorites,
-  history, Xtream accounts, VOD foundation), `LiveTVViewModel` (sections,
-  debounced off-main search, channel switching), `PlayerViewModel`,
-  `PlaylistEditorViewModel`, `XtreamLoginViewModel`.
-- **Models** — versioned SwiftData schema (`StreamlySchemaV1` → `V2` → `V3`):
+  history and progress of every kind, Xtream accounts, VOD details/URLs),
+  `LiveTVViewModel` (sections, debounced off-main search, channel switching),
+  `PlayerViewModel` (live + on-demand: seek, rate, aspect), `VODPlaybackController`
+  (movies/episodes, progress saving, next-episode countdown),
+  `CatalogBrowserViewModel` (Movies/Series grids, paged from the store),
+  `MovieDetailViewModel`, `SeriesDetailViewModel`, `HomeViewModel`,
+  `GlobalSearchViewModel`, `PlaylistEditorViewModel`, `XtreamLoginViewModel`.
+- **App** — `AppModel` (composition of the above), `AppNavigation`/`AppSection`
+  (sidebar sections, per-section navigation paths), `PlayerKeyboardController`
+  (single-key shortcuts, never while typing).
+- **Models** — versioned SwiftData schema (`StreamlySchemaV1` → … → `V4`):
   `Playlist` (M3U URL, local file, direct stream or Xtream), `ChannelGroup`,
-  `Channel`, `Favorite`, `PlaybackHistory`, and since V3 `ContentCategory`,
-  `Movie`, `Series`, `PlaybackProgress`. Current typealiases live in
+  `Channel`, `Favorite`, `PlaybackHistory`, since V3 `ContentCategory`,
+  `Movie`, `Series`, `PlaybackProgress`; V4 adds kinds/artwork to favorites and
+  history, series/season/episode fields and completion to progress, and sealed
+  URLs for M3U movies. Current typealiases live in
   `StreamlyModels.swift`.
   Stream URLs are stored AES-GCM-encrypted (key in the Keychain); no secret is
   stored in plain text. See the header of `StreamlySchemaV2.swift` for the design.
@@ -130,15 +152,23 @@ Streamly/
                                 launch options, playback & playlist self-tests
   Models/Schema/                Versioned SwiftData schemas + migration plan
   Models/                       TestStream catalog
-  ViewModels/                   PlaylistLibrary, LiveTVViewModel, PlayerViewModel, PlaylistEditorViewModel
-  Views/                        RootView (3 columns), PlayerScreen, VideoSurfaceView
-  Views/LiveTV/                 Sidebar, channel list, logo view
+  ViewModels/                   PlaylistLibrary (+Collections, +VOD), LiveTV, Player, VODPlaybackController,
+                                CatalogBrowser, ContentDetail, Search/Home, PlaylistEditor
+  Views/                        RootView (sidebar + sections + VOD overlay), PlayerScreen, VideoSurfaceView
+  Views/LiveTV/                 Main sidebar, Live TV category column, channel list, logo view
+  Views/Home/ Catalog/ Details/ Home shelves; Movies/Series grids; movie and series details
+  Views/Player/                 Movie/episode player overlay
+  Views/Library/ Search/        Continue Watching, Favorites, Recently Watched; global search
+  Views/Settings/ DesignSystem/ Settings (General/Playback/Storage/About); shared cards, grids, theme
   Views/Playlists/              Playlists screen, add/edit sheet, onboarding
   Services/Playback/            PlaybackEngine protocol, VLCPlaybackEngine
   Services/Playlists/           M3U parser, decoder, downloader, import service, search folding
   Services/Persistence/         PlaylistDatabase (background SwiftData), legacy secrets migrator
   Services/Xtream/              Lenient decoding, Xtream models, API client + auth, sync service
-  Services/Images/              LogoImageLoader, AsyncSemaphore
+  Services/Images/              ArtworkLoader (memory/disk cache, fetcher)
+  Services/Concurrency/         AsyncSemaphore
+  Services/VOD/                 VODDetailsCache, EpisodeNavigator
+  Services/Settings/            AppSettings
   Services/Security/            SecureStore, KeychainService, PlaylistSecrets/cipher, Redactor
   Resources/                    Assets.xcassets
 StreamlyTests/                  Unit tests (Swift Testing)

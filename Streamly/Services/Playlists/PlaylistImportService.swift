@@ -62,6 +62,9 @@ struct ImportSummary: Equatable, Sendable {
     var totalDuration: Duration
     /// Set for Xtream accounts.
     var xtream: XtreamSyncResult? = nil
+    /// Movies classified from an M3U playlist (`M3UContentClassifier`).
+    var m3uMovieCount = 0
+    var m3uMovieCategoryCount = 0
 
     var description: String {
         if isDirectStream { return "Direct stream detected — added as a single channel." }
@@ -74,6 +77,7 @@ struct ImportSummary: Equatable, Sendable {
             return parts.joined(separator: " · ")
         }
         var parts = ["\(channelCount.formatted()) channels", "\(groupCount.formatted()) groups"]
+        if m3uMovieCount > 0 { parts.append("\(m3uMovieCount.formatted()) movies") }
         if duplicateCount > 0 { parts.append("\(duplicateCount.formatted()) duplicates removed") }
         if skippedCount > 0 { parts.append("\(skippedCount.formatted()) invalid entries skipped") }
         return parts.joined(separator: " · ")
@@ -199,7 +203,22 @@ struct PlaylistImportService: PlaylistImporting {
         let parseDuration = clock.now - parseStart
         try Task.checkCancellation()
 
-        progress(.saving(done: 0, total: entries.count))
+        // Movies with an unambiguous VOD address go to the Movies catalog.
+        var movies: [(entry: M3UEntry, id: Int, ext: String)] = []
+        if directStreamURL == nil {
+            var channels: [M3UEntry] = []
+            channels.reserveCapacity(entries.count)
+            for entry in entries {
+                if case .movie(let id, let ext) = M3UContentClassifier.classify(entry.streamURL) {
+                    movies.append((entry, id, ext))
+                } else {
+                    channels.append(entry)
+                }
+            }
+            entries = channels
+        }
+
+        progress(.saving(done: 0, total: entries.count + movies.count))
         let written: ChannelWriteResult
         do {
             written = try await database.writeChannels(
@@ -209,6 +228,16 @@ struct PlaylistImportService: PlaylistImporting {
             throw CancellationError()
         } catch {
             throw PlaylistImportError.persistence
+        }
+        var movieResult = M3UMovieWriteResult()
+        if !movies.isEmpty {
+            do {
+                movieResult = try await database.writeM3UMovies(movies, playlistID: playlistID, generation: generation, cipher: cipher)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw PlaylistImportError.persistence
+            }
         }
         progress(.finishing)
 
@@ -220,7 +249,9 @@ struct PlaylistImportService: PlaylistImporting {
             isDirectStream: directStreamURL != nil,
             epgURLs: epgURLs,
             parseDuration: parseDuration,
-            totalDuration: clock.now - started
+            totalDuration: clock.now - started,
+            m3uMovieCount: movieResult.movieCount,
+            m3uMovieCategoryCount: movieResult.categoryCount
         )
     }
 

@@ -5,6 +5,7 @@ import Testing
 /// Synthetic large-playlist checks. Timings are printed (`PERF …`) so they
 /// can be read from the test log; assertions use generous ceilings so the
 /// suite stays reliable on slower machines / Debug builds.
+extension MemoryHeavySuites {
 @Suite(.serialized)
 @MainActor
 struct LargePlaylistTests {
@@ -106,7 +107,7 @@ struct LargePlaylistTests {
         #expect(semaphore.availablePermits == 1, "cancelled waiter didn't consume a permit")
     }
 }
-
+}
 private actor Counter {
     var current = 0
     var peak = 0

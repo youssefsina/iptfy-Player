@@ -18,6 +18,13 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
     private var stopRequested = false
     private var desiredVolume = 100
     private var desiredMute = false
+    private var desiredRate: Float = 1
+    /// Resume position to enforce once the media is playing and seekable
+    /// (`start-time` isn't honored by every demuxer, e.g. some HLS streams).
+    private var pendingStart: Double?
+    /// Set by `pause()`: libVLC also reports "paused" on its own when some
+    /// on-demand streams (HLS) reach their end.
+    private var pauseRequested = false
 
     private(set) var state: PlaybackState = .idle {
         didSet { if state != oldValue { onChange?() } }
@@ -65,7 +72,19 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         player.delegate = self
     }
 
-    func play(url: URL) {
+    var rate: Float {
+        get { desiredRate }
+        set {
+            desiredRate = max(0.25, min(4, newValue))
+            player.rate = desiredRate
+        }
+    }
+
+    var aspect: VideoAspect = .automatic {
+        didSet { applyAspect() }
+    }
+
+    func play(url: URL, startAt: Double?) {
         // Tear down the previous stream first: VLCMediaPlayer.stop() joins the
         // input thread, so its network connection is closed before we open
         // the next one (never two concurrent stream connections).
@@ -75,10 +94,16 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         let media = VLCMedia(url: url)
         // Network caching in ms; IPTV streams benefit from a little headroom.
         media.addOptions(["network-caching": 1500])
+        pendingStart = nil
+        if let startAt, startAt.isFinite, startAt > 1 {
+            media.addOption(":start-time=\(String(format: "%.1f", startAt))")
+            pendingStart = startAt
+        }
         player.media = media
         diagnostics = PlaybackDiagnostics()
         tracks = MediaTracks()
         awaitingNewMedia = true
+        pauseRequested = false
         currentMediaPlayed = false
         stopRequested = false
         state = .opening
@@ -86,22 +111,68 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         startStatsTimer()
     }
 
+    /// Seeks to the pending resume position once possible.
+    private func applyPendingStart() {
+        guard let target = pendingStart, player.isPlaying, player.isSeekable else { return }
+        pendingStart = nil
+        let current = (player.time.value?.doubleValue ?? 0) / 1000
+        if current < target - 3 {
+            player.time = VLCTime(int: Int32(clamping: Int(target * 1000)))
+        }
+    }
+
     func pause() {
         guard player.isPlaying else { return }
+        pauseRequested = true
         player.pause()
     }
 
     func resume() {
+        pauseRequested = false
+        if state == .ended, player.isSeekable { player.time = VLCTime(int: 0) }
         player.play()
     }
 
+    /// Whether the position is within the last moments of a known duration.
+    private var isAtEnd: Bool {
+        let length = (player.media?.length.value?.doubleValue ?? 0) / 1000
+        let position = (player.time.value?.doubleValue ?? 0) / 1000
+        return length > 0 && position >= length - 2
+    }
+
     func stop() {
+        pendingStart = nil
         awaitingNewMedia = false
         stopRequested = true
         player.stop()
         stopStatsTimer()
         tracks = MediaTracks()
         state = .stopped
+    }
+
+    func seek(to seconds: Double) {
+        guard player.media != nil, player.isSeekable, seconds.isFinite else { return }
+        var target = max(0, seconds)
+        if diagnostics.durationSeconds > 0 { target = min(target, max(0, diagnostics.durationSeconds - 1)) }
+        player.time = VLCTime(int: Int32(clamping: Int(target * 1000)))
+        diagnostics.positionSeconds = target
+    }
+
+    private func applyAspect() {
+        switch aspect {
+        case .automatic:
+            vlcVideoView.fillScreen = false
+            player.videoAspectRatio = nil
+        case .fill:
+            player.videoAspectRatio = nil
+            vlcVideoView.fillScreen = true
+        case .ratio16x9, .ratio4x3, .ratio21x9:
+            vlcVideoView.fillScreen = false
+            // libVLC copies the string.
+            let text = strdup(aspect.rawValue)
+            player.videoAspectRatio = text
+            free(text)
+        }
     }
 
     func selectAudioTrack(id: Int) {
@@ -150,6 +221,8 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         next.videoSize = player.videoSize
         next.audioTrackCount = max(0, Int(player.numberOfAudioTracks))
         next.positionSeconds = (player.time.value?.doubleValue ?? 0) / 1000
+        next.durationSeconds = max(0, (player.media?.length.value?.doubleValue ?? 0) / 1000)
+        next.isSeekable = player.isSeekable
         if let stats = player.media?.statistics {
             next.decodedVideoFrames = Int(stats.decodedVideo)
             next.displayedPictures = Int(stats.displayedPictures)
@@ -158,6 +231,7 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         }
         diagnostics = next
         refreshTracks()
+        if pendingStart != nil { applyPendingStart() }
     }
 
     private func mapState(_ vlcState: VLCMediaPlayerState) -> PlaybackState {
@@ -166,7 +240,7 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         // libVLC reports "buffering" repeatedly during normal playback.
         case .buffering: return player.isPlaying ? .playing : .buffering
         case .playing: return .playing
-        case .paused: return .paused
+        case .paused: return !pauseRequested && player.isSeekable && isAtEnd ? .ended : .paused
         case .stopped: return .stopped
         case .ended: return .ended
         case .error: return .failed(Self.openFailureMessage)
@@ -198,6 +272,8 @@ extension VLCPlaybackEngine: @preconcurrency VLCMediaPlayerDelegate {
             // libVLC creates the audio output lazily; re-apply user settings.
             player.audio?.volume = Int32(desiredVolume)
             player.audio?.isMuted = desiredMute
+            if desiredRate != 1, player.isSeekable { player.rate = desiredRate }
+            applyAspect()
         }
         if vlcState == .esAdded { refreshTracks() }
         if case .failed = state { stopStatsTimer() }

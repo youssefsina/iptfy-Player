@@ -1,18 +1,18 @@
 import Foundation
 import SwiftData
 
-// The current schema is V3. Never edit a shipped StreamlySchemaVn: copy it to
+// The current schema is V4. Never edit a shipped StreamlySchemaVn: copy it to
 // Vn+1, move these typealiases, add a stage to StreamlyMigrationPlan and a
 // migration test (MigrationTests).
-typealias Playlist = StreamlySchemaV3.Playlist
-typealias ChannelGroup = StreamlySchemaV3.ChannelGroup
-typealias Channel = StreamlySchemaV3.Channel
-typealias Favorite = StreamlySchemaV3.Favorite
-typealias PlaybackHistory = StreamlySchemaV3.PlaybackHistory
-typealias ContentCategory = StreamlySchemaV3.ContentCategory
-typealias Movie = StreamlySchemaV3.Movie
-typealias Series = StreamlySchemaV3.Series
-typealias PlaybackProgress = StreamlySchemaV3.PlaybackProgress
+typealias Playlist = StreamlySchemaV4.Playlist
+typealias ChannelGroup = StreamlySchemaV4.ChannelGroup
+typealias Channel = StreamlySchemaV4.Channel
+typealias Favorite = StreamlySchemaV4.Favorite
+typealias PlaybackHistory = StreamlySchemaV4.PlaybackHistory
+typealias ContentCategory = StreamlySchemaV4.ContentCategory
+typealias Movie = StreamlySchemaV4.Movie
+typealias Series = StreamlySchemaV4.Series
+typealias PlaybackProgress = StreamlySchemaV4.PlaybackProgress
 
 enum PlaylistKind: String, Codable, Sendable, CaseIterable {
     case m3uURL
@@ -58,20 +58,27 @@ enum PlaylistStatus: String, Codable, Sendable {
 }
 
 /// Movies vs series (categories and catalog rows of Xtream accounts).
-enum ContentKind: String, Codable, Sendable {
+enum ContentKind: String, Codable, Sendable, CaseIterable {
     case movie, series
+}
+
+/// What a favorite, history entry or progress row refers to. Keys are
+/// per playlist and never collide across kinds: M3U channels "tvg|name",
+/// Xtream channels "x:<id>", movies "m:<id>", series "s:<id>", episodes "e:<id>".
+enum LibraryItemKind: String, Codable, Sendable, CaseIterable {
+    case channel, movie, series, episode
 }
 
 enum StreamlyMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [StreamlySchemaV1.self, StreamlySchemaV2.self, StreamlySchemaV3.self]
+        [StreamlySchemaV1.self, StreamlySchemaV2.self, StreamlySchemaV3.self, StreamlySchemaV4.self]
     }
 
     /// Every stage so far only adds entities/attributes with defaults (and
     /// V1→V2 makes `sourceURL` optional), so lightweight stages suffice.
     /// Side effects such as Keychain writes (`LegacySecretsMigrator`) run
     /// after the container opens, not inside a stage.
-    static var stages: [MigrationStage] { [migrateV1toV2, migrateV2toV3] }
+    static var stages: [MigrationStage] { [migrateV1toV2, migrateV2toV3, migrateV3toV4] }
 
     static var migrateV1toV2: MigrationStage {
         .lightweight(fromVersion: StreamlySchemaV1.self, toVersion: StreamlySchemaV2.self)
@@ -79,5 +86,9 @@ enum StreamlyMigrationPlan: SchemaMigrationPlan {
 
     static var migrateV2toV3: MigrationStage {
         .lightweight(fromVersion: StreamlySchemaV2.self, toVersion: StreamlySchemaV3.self)
+    }
+
+    static var migrateV3toV4: MigrationStage {
+        .lightweight(fromVersion: StreamlySchemaV3.self, toVersion: StreamlySchemaV4.self)
     }
 }

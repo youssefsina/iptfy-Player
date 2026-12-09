@@ -6,6 +6,7 @@ import Testing
 /// Large synthetic Xtream catalogs through the real decode + SwiftData path.
 /// Timings are printed (`PERF …`); assertions check correctness only, so the
 /// numbers in docs are whatever this machine measured.
+extension MemoryHeavySuites {
 @MainActor
 @Suite(.serialized)
 struct XtreamPerformanceTests {
@@ -78,4 +79,5 @@ struct XtreamPerformanceTests {
         log("delete account: \(clock.now - deleteStart)")
         #expect(try context.fetchCount(FetchDescriptor<Series>()) == 0)
     }
+}
 }

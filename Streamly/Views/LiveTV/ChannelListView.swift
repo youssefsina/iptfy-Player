@@ -244,12 +244,12 @@ struct ChannelLogoView: View {
         .accessibilityHidden(true)
         .task(id: url) {
             guard let url else { image = nil; return }
-            if let cached = LogoImageLoader.shared.cachedImage(for: url) {
+            if let cached = ArtworkLoader.shared.cachedImage(for: url, maxPixelSize: 128) {
                 image = cached
                 return
             }
             image = nil
-            let loaded = await LogoImageLoader.shared.image(for: url)
+            let loaded = await ArtworkLoader.shared.image(for: url, maxPixelSize: 128)
             if !Task.isCancelled { image = loaded }
         }
     }

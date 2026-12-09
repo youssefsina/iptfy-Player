@@ -32,7 +32,7 @@ final class PlaylistUITests: XCTestCase {
         app.launch()
         // The first launch after a rebuild can be slow while macOS scans the
         // freshly signed app (VLCKit is ~420 MB).
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.mainWindow.waitForExistence(timeout: 30))
         return app
     }
 
@@ -80,16 +80,17 @@ final class PlaylistUITests: XCTestCase {
     @MainActor
     func testCategoryNavigationSearchAndFavorites() throws {
         let app = launch(seed: true)
+        app.openLiveTV()
         XCTAssertTrue(app.staticTexts["News One HD"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Sport One"].waitForExistence(timeout: 5))
 
         // Category.
-        app.outlines["sidebar"].staticTexts["Sports"].click()
+        app.liveCategories.staticTexts["Sports"].click()
         XCTAssertTrue(app.staticTexts["Sport One"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["News One HD"].waitForExistence(timeout: 1))
 
         // Search (Arabic, without hamza/ta marbuta) across all channels.
-        app.outlines["sidebar"].staticTexts["All Channels"].click()
+        app.liveCategories.staticTexts["All Channels"].click()
         let search = app.textFields["channels.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.click()
@@ -101,7 +102,7 @@ final class PlaylistUITests: XCTestCase {
 
         // Favorite the first channel, then open Favorites.
         app.buttons.matching(identifier: "channel.favorite").firstMatch.click()
-        app.outlines["sidebar"].staticTexts["Favorites"].click()
+        app.liveCategories.staticTexts["Favorites"].click()
         XCTAssertTrue(app.staticTexts["News One HD"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Sport One"].waitForExistence(timeout: 1))
     }
@@ -109,6 +110,7 @@ final class PlaylistUITests: XCTestCase {
     @MainActor
     func testSelectingChannelStartsPlaybackAndShowsStatus() throws {
         let app = launch(seed: true)
+        app.openLiveTV()
         let channel = app.staticTexts["Sport One"]
         XCTAssertTrue(channel.waitForExistence(timeout: 15))
         channel.click()
@@ -125,8 +127,9 @@ final class PlaylistUITests: XCTestCase {
     @MainActor
     func testPlaylistsScreenShowsStatusAndDeletes() throws {
         let app = launch(seed: true)
+        app.openLiveTV()
         XCTAssertTrue(app.staticTexts["News One HD"].waitForExistence(timeout: 15))
-        app.outlines["sidebar"].staticTexts["Playlists"].click()
+        app.openSection("sidebar.playlists")
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "playlist.row").firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["4 channels"].exists)
         XCTAssertTrue(app.staticTexts["4 groups"].exists)
@@ -142,14 +145,16 @@ final class PlaylistUITests: XCTestCase {
     @MainActor
     func testLibraryAndFavoritesPersistAcrossRestart() throws {
         var app = launch(seed: true, store: "restart", reset: true)
+        app.openLiveTV()
         XCTAssertTrue(app.staticTexts["TF1 Séries Films"].waitForExistence(timeout: 15))
         app.buttons.matching(identifier: "channel.favorite").element(boundBy: 3).click()
         app.terminate()
 
         app = launch(seed: false, store: "restart")
+        app.openLiveTV()
         XCTAssertTrue(app.staticTexts["TF1 Séries Films"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["onboarding.importURL"].exists)
-        app.outlines["sidebar"].staticTexts["Favorites"].click()
+        app.liveCategories.staticTexts["Favorites"].click()
         XCTAssertTrue(app.staticTexts["TF1 Séries Films"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["News One HD"].waitForExistence(timeout: 1))
         app.terminate()

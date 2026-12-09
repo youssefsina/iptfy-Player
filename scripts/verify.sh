@@ -32,6 +32,14 @@ for _ in $(seq 50); do [[ -s "$PORTFILE" ]] && break; sleep 0.1; done
 kill "$XSP" 2>/dev/null || true
 grep STREAMLY_XTREAM_SELFTEST "$OUT3"
 grep -q "STREAMLY_XTREAM_SELFTEST PASS" "$OUT3"
+echo "==> VOD self-test (browse/sort/search movies → details → play → seek → pause → Continue Watching → resume → series → auto next episode)"
+OUT4="$(mktemp)"; PORTFILE2="$(mktemp)"
+python3 -u scripts/http-integration/server.py >"$PORTFILE2" & VSP=$!
+for _ in $(seq 50); do [[ -s "$PORTFILE2" ]] && break; sleep 0.1; done
+"$APP" --vod-self-test="$(head -1 "$PORTFILE2")" --exit-after-self-test >"$OUT4" 2>&1 || true
+kill "$VSP" 2>/dev/null || true
+grep STREAMLY_VOD_SELFTEST "$OUT4" | grep -v START
+grep -q "STREAMLY_VOD_SELFTEST PASS" "$OUT4"
 echo "==> Real-HTTP integration check (884, gzip, redirects, large chunked playlist, connection test)"
 ./scripts/http-integration-check.sh | tail -1
 

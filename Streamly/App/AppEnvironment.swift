@@ -13,6 +13,8 @@ struct AppEnvironment {
     let modelContainer: ModelContainer
     let downloader: PlaylistDownloading
     let connectionTester: ConnectionTesting
+    /// Preferences store (`AppSettings`).
+    let defaults: UserDefaults
 
     /// The user's real library and Keychain.
     static func live() -> AppEnvironment {
@@ -21,7 +23,8 @@ struct AppEnvironment {
             secureStore: KeychainService(service: keychainService),
             modelContainer: PersistenceController.makeContainer(),
             downloader: URLSessionPlaylistDownloader(),
-            connectionTester: URLSessionConnectionTester()
+            connectionTester: URLSessionConnectionTester(),
+            defaults: .standard
         )
     }
 
@@ -46,7 +49,8 @@ struct AppEnvironment {
             secureStore: InMemorySecureStore(),
             modelContainer: container,
             downloader: URLSessionPlaylistDownloader(),
-            connectionTester: URLSessionConnectionTester()
+            connectionTester: URLSessionConnectionTester(),
+            defaults: AppSettings.isolatedDefaults(name: LaunchOptions.uiTestingStoreName, reset: LaunchOptions.resetStore)
         )
     }
 
@@ -56,11 +60,14 @@ struct AppEnvironment {
 
     func makeLibrary() -> PlaylistLibrary {
         let database = PlaylistDatabase(container: modelContainer)
-        return PlaylistLibrary(
+        let library = PlaylistLibrary(
             container: modelContainer,
             secrets: PlaylistSecretsStore(store: secureStore),
             importer: PlaylistImportService(downloader: downloader, database: database),
             xtreamAuthenticator: XtreamAuthenticationService(transport: downloader)
         )
+        let transport = downloader
+        library.makeXtreamClient = { XtreamAPIClient(login: $0, transport: transport) }
+        return library
     }
 }

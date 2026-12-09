@@ -141,7 +141,21 @@ extension MockPanelServer {
         case "get_series_categories":
             return #"[{"category_id":"20","category_name":"Mock Shows"}]"#
         case "get_series":
-            return #"[{"name":"Mock Show","series_id":301,"category_id":"20"}]"#
+            return #"[{"name":"Mock Show","series_id":301,"category_id":"20","plot":"A synthetic show.","genre":"Drama","releaseDate":"2021-01-01"}]"#
+        case "get_vod_info":
+            return #"""
+            {"info":{"name":"Mock Movie","o_name":"Mock Movie Original","plot":"A synthetic movie for UI tests.","genre":"Comedy",
+             "director":"Mock Director","cast":"Mock Actor","releasedate":"2020-02-02","duration_secs":5400,"duration":"01:30:00","country":"Nowhere"},
+             "movie_data":{"stream_id":201,"container_extension":"mp4"}}
+            """#
+        case "get_series_info":
+            return #"""
+            {"info":{"name":"Mock Show","plot":"A synthetic show."},
+             "seasons":[{"season_number":1,"name":"Season 1"},{"season_number":2,"name":"Season 2"}],
+             "episodes":{"1":[{"id":"401","episode_num":1,"title":"Mock Pilot","container_extension":"mp4","info":{"duration_secs":1800,"plot":"First."}},
+                              {"id":"402","episode_num":2,"title":"Mock Second","container_extension":"mp4"}],
+                         "2":[{"id":"403","episode_num":1,"title":"Mock Season Two","container_extension":"mp4"}]}}
+            """#
         default:
             return "[]"
         }

@@ -80,7 +80,7 @@ struct OnboardingView: View {
                     return true
                 } isTargeted: { isDropTargeted = $0 }
 
-                Text("Tip: the sample streams in the sidebar check that playback works.")
+                Text("Your playlists stay on this Mac. Credentials are kept in the Keychain.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .multilineTextAlignment(.center)

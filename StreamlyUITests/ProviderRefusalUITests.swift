@@ -27,7 +27,7 @@ final class ProviderRefusalUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
         app.launch()
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.mainWindow.waitForExistence(timeout: 30))
         app.buttons["onboarding.importURL"].firstMatch.click()
         let url = app.textFields["editor.url"]
         XCTAssertTrue(url.waitForExistence(timeout: 5))
@@ -53,6 +53,7 @@ final class ProviderRefusalUITests: XCTestCase {
         let text = summary.value as? String ?? summary.label
         XCTAssertTrue(text.contains("3 channels"), text)
         app.buttons["editor.done"].click()
+        app.openLiveTV()
         XCTAssertTrue(app.staticTexts["الجزيرة مباشر"].firstMatch.waitForExistence(timeout: 10)
             || app.outlines.staticTexts["الجزيرة مباشر"].firstMatch.waitForExistence(timeout: 5)
             || app.descendants(matching: .any)["playlist.row"].firstMatch.exists)
@@ -104,7 +105,7 @@ final class ProviderRefusalUITests: XCTestCase {
     /// Synthetic data only, so screenshots are safe to keep in reports.
     @MainActor
     private func attachScreenshot(_ app: XCUIApplication, named name: String) {
-        let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        let attachment = XCTAttachment(screenshot: app.mainWindow.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

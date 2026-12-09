@@ -25,7 +25,7 @@ final class XtreamUITests: XCTestCase {
         if let store { app.launchArguments.append("--ui-testing-store=\(store)") }
         if reset { app.launchArguments.append("--reset-store") }
         app.launch()
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.mainWindow.waitForExistence(timeout: 30))
         return app
     }
 
@@ -127,16 +127,17 @@ final class XtreamUITests: XCTestCase {
         app.buttons["xtream.cancel"].click() // "Done"
 
         // Live TV: Xtream channels in the provider's categories.
-        let sidebar = app.outlines["sidebar"]
-        XCTAssertTrue(sidebar.staticTexts["Mock Sports"].waitForExistence(timeout: 10))
-        sidebar.staticTexts["Mock Sports"].click()
+        app.openLiveTV()
+        let categories = app.liveCategories
+        XCTAssertTrue(categories.staticTexts["Mock Sports"].waitForExistence(timeout: 10))
+        categories.staticTexts["Mock Sports"].click()
         XCTAssertTrue(app.staticTexts["Xtream Sports"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Xtream News One"].waitForExistence(timeout: 1))
-        sidebar.staticTexts["All Channels"].click()
+        categories.staticTexts["All Channels"].click()
         XCTAssertTrue(app.staticTexts["Xtream News Two"].waitForExistence(timeout: 5))
 
         // Playlists screen: kind badge and account details.
-        sidebar.staticTexts["Playlists"].click()
+        app.openSection("sidebar.playlists")
         XCTAssertTrue(app.descendants(matching: .any)["account.details"].waitForExistence(timeout: 5))
         XCTAssertEqual(text(of: app.staticTexts["account.statusBadge"]), "Active")
         // Matched by content: the row's own identifier replaces its children's.
@@ -148,7 +149,7 @@ final class XtreamUITests: XCTestCase {
         // Restart: library and account snapshot are still there.
         app = launch(store: "xtream-restart")
         XCTAssertFalse(app.buttons["onboarding.xtream"].waitForExistence(timeout: 3))
-        app.outlines["sidebar"].staticTexts["Playlists"].click()
+        app.openSection("sidebar.playlists")
         XCTAssertTrue(app.descendants(matching: .any)["account.details"].waitForExistence(timeout: 10))
         XCTAssertEqual(text(of: app.staticTexts["account.statusBadge"]), "Active")
         app.terminate()
@@ -189,12 +190,13 @@ final class XtreamUITests: XCTestCase {
         XCTAssertTrue(text(of: summary).contains("3 live channels"), text(of: summary))
         attachScreenshot(app, "xtream-link-imported")
         app.buttons["editor.done"].click()
-        XCTAssertTrue(app.outlines["sidebar"].staticTexts["Mock Sports"].waitForExistence(timeout: 10))
+        app.openLiveTV()
+        XCTAssertTrue(app.liveCategories.staticTexts["Mock Sports"].waitForExistence(timeout: 10))
     }
 
     @MainActor
     private func attachScreenshot(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        let attachment = XCTAttachment(screenshot: app.mainWindow.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

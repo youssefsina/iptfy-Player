@@ -6,51 +6,37 @@ import UniformTypeIdentifiers
 struct RootView: View {
     @Bindable var model: AppModel
     @State private var columnVisibility = NavigationSplitViewVisibility.all
-    @State private var isPlayerFullscreen = false
     @State private var selfTest: PlaybackSelfTest?
     @State private var playlistSelfTest: PlaylistSelfTest?
     @State private var xtreamSelfTest: XtreamSelfTest?
+    @State private var vodSelfTest: VODSelfTest?
 
     private var library: PlaylistLibrary { model.library }
     private var liveTV: LiveTVViewModel { model.liveTV }
+    private var navigation: AppNavigation { model.navigation }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarView(liveTV: liveTV, onAddPlaylist: { model.editorRequest = EditorRequest(mode: .add) })
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
-        } content: {
-            content
-                .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 520)
-        } detail: {
-            PlayerScreen(
-                viewModel: model.player,
-                liveTV: liveTV,
-                isFullscreen: isPlayerFullscreen,
-                onToggleFullscreen: toggleFullscreen
-            )
-            .navigationSplitViewColumnWidth(min: 420, ideal: 760)
-        }
-        .navigationTitle("Streamly")
-        .navigationSubtitle(navigationSubtitle)
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    model.editorRequest = EditorRequest(mode: .add)
-                } label: {
-                    Label("Add Playlist", systemImage: "plus")
-                }
-                .help("Add an M3U playlist (⌘N)")
-                .accessibilityIdentifier("toolbar.addPlaylist")
+        ZStack {
+            NavigationSplitView(columnVisibility: $columnVisibility) {
+                SidebarView(model: model, navigation: model.navigation)
+                    .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+            } detail: {
+                detail
+                    .frame(minWidth: 640)
+            }
+            .navigationTitle(navigationTitle)
+            .navigationSubtitle(navigationSubtitle)
+            .toolbar { toolbar }
 
-                Button {
-                    library.refreshAll()
-                } label: {
-                    Label("Refresh All", systemImage: "arrow.clockwise")
-                }
-                .help("Refresh all enabled playlists (⌘R)")
-                .disabled(library.playlists.isEmpty)
+            if model.vod.isActive {
+                VODPlayerView(model: model, controller: model.vod, player: model.player)
+                    .transition(.opacity)
+                    .zIndex(1)
             }
         }
+        .animation(.easeInOut(duration: 0.18), value: model.vod.isActive)
+        .toolbar(model.vod.isActive ? .hidden : .automatic, for: .windowToolbar)
+        .preferredColorScheme(model.settings.appearance.colorScheme)
         .sheet(item: $model.editorRequest) { request in
             PlaylistEditorSheet(
                 viewModel: PlaylistEditorViewModel(
@@ -65,14 +51,15 @@ struct RootView: View {
         }
         .dropDestination(for: URL.self) { urls, _ in handleDrop(urls) }
         .onChange(of: model.fullscreenRequest) { _, _ in toggleFullscreen() }
+        .onChange(of: navigation.section) { _, section in sectionChanged(section) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
-            if isPlayerFullscreen {
-                isPlayerFullscreen = false
+            if model.isLiveFullscreen {
+                model.isLiveFullscreen = false
                 withAnimation { columnVisibility = .all }
             }
         }
         .onExitCommand {
-            if isPlayerFullscreen { toggleFullscreen() }
+            if model.isLiveFullscreen { toggleFullscreen() }
         }
         .alert(
             "Something went wrong",
@@ -83,34 +70,150 @@ struct RootView: View {
         .task { await startUp() }
     }
 
+    // MARK: Detail
+
     @ViewBuilder
-    private var content: some View {
-        if liveTV.selection == .playlists {
-            PlaylistsScreen(model: model)
-        } else if library.hasBootstrapped && library.isEmpty {
+    private var detail: some View {
+        let section = navigation.section ?? .home
+        if library.hasBootstrapped && library.isEmpty && [.home, .liveTV, .movies, .series].contains(section) {
             OnboardingView(model: model)
         } else {
-            ChannelListView(liveTV: liveTV, onOpenFullscreen: {
-                if !isPlayerFullscreen { toggleFullscreen() }
-            }, focusRequest: model.focusSearchRequest)
+            switch section {
+            case .home:
+                stack(.home) { HomeView(model: model, home: model.home) }
+            case .liveTV:
+                liveTVScreen
+            case .movies:
+                stack(.movies) { CatalogBrowserView(model: model, browser: model.movies) }
+            case .series:
+                stack(.series) { CatalogBrowserView(model: model, browser: model.series) }
+            case .search:
+                stack(.search) { GlobalSearchView(model: model, search: model.search) }
+            case .continueWatching:
+                stack(.continueWatching) { ContinueWatchingView(model: model) }
+            case .favorites:
+                stack(.favorites) { FavoritesView(model: model) }
+            case .recents:
+                stack(.recents) { RecentlyWatchedView(model: model) }
+            case .playlists:
+                PlaylistsScreen(model: model)
+            case .settings:
+                SettingsView(model: model, isInline: true)
+            case .sample:
+                PlayerScreen(viewModel: model.player, liveTV: nil, isFullscreen: model.isLiveFullscreen,
+                             showsSurface: !model.vod.isActive, onToggleFullscreen: { model.toggleFullscreen() })
+            }
         }
     }
 
+    private func stack<Content: View>(_ section: AppSection, @ViewBuilder content: () -> Content) -> some View {
+        NavigationStack(path: Binding(get: { navigation.path(section) }, set: { navigation.setPath($0, for: section) })) {
+            content()
+                .navigationDestination(for: ContentRoute.self) { route in
+                    ContentDetailView(model: model, route: route)
+                        .id(route.id)
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var liveTVScreen: some View {
+        HStack(spacing: 0) {
+            if !model.isLiveFullscreen {
+                LiveCategoryColumn(liveTV: liveTV)
+                    .frame(width: 220)
+                Divider()
+                ChannelListView(liveTV: liveTV, onOpenFullscreen: {
+                    if !model.isLiveFullscreen { model.toggleFullscreen() }
+                }, focusRequest: navigation.searchFocusRequest)
+                .frame(width: 320)
+                Divider()
+            }
+            PlayerScreen(viewModel: model.player, liveTV: liveTV, isFullscreen: model.isLiveFullscreen,
+                         showsSurface: !model.vod.isActive, onToggleFullscreen: { model.toggleFullscreen() })
+                .frame(minWidth: 360)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                navigation.focusSearch()
+            } label: {
+                Label("Search", systemImage: "magnifyingglass")
+            }
+            .help("Search channels, movies and series (⌘F)")
+            .accessibilityIdentifier("toolbar.search")
+
+            Menu {
+                Button("Xtream Codes Account…") { model.xtreamLoginRequest = XtreamLoginRequest() }
+                Button("M3U URL or File…") { model.editorRequest = EditorRequest(mode: .add) }
+            } label: {
+                Label("Add Playlist", systemImage: "plus")
+            } primaryAction: {
+                model.editorRequest = EditorRequest(mode: .add)
+            }
+            .help("Add a playlist (⌘N) or an Xtream Codes account (⇧⌘N)")
+            .accessibilityIdentifier("toolbar.addPlaylist")
+
+            Button {
+                library.refreshAll()
+            } label: {
+                Label("Refresh All", systemImage: "arrow.clockwise")
+            }
+            .help("Refresh all enabled playlists (⌘R)")
+            .disabled(library.playlists.isEmpty)
+        }
+    }
+
+    private var navigationTitle: String {
+        navigation.section?.title ?? "Streamly"
+    }
+
     private var navigationSubtitle: String {
-        if let nowPlaying = model.player.nowPlaying { return nowPlaying.title }
-        let count = library.catalog.channels.count
-        return count > 0 ? "\(count.formatted()) channels" : ""
+        switch navigation.section {
+        case .liveTV?:
+            if let nowPlaying = model.player.nowPlaying, !model.player.isOnDemand { return nowPlaying.title }
+            let count = library.catalog.channels.count
+            return count > 0 ? "\(count.formatted()) channels" : ""
+        case .sample?:
+            return model.player.nowPlaying?.title ?? ""
+        default:
+            return ""
+        }
+    }
+
+    private var isLiveSection: Bool {
+        switch navigation.section {
+        case .liveTV?, .sample?: true
+        default: false
+        }
+    }
+
+    // MARK: Actions
+
+    private func sectionChanged(_ section: AppSection?) {
+        if case .sample(let id)? = section, let stream = TestStream.catalog.first(where: { $0.id == id }) {
+            model.vod.close()
+            liveTV.playSample(stream)
+        }
+        if model.isLiveFullscreen, !isLiveSection { toggleFullscreen() }
     }
 
     private func toggleFullscreen() {
         let window = NSApp.keyWindow ?? NSApp.mainWindow
-        isPlayerFullscreen.toggle()
+        if model.vod.isActive || (!isLiveSection && !model.isLiveFullscreen) {
+            window?.toggleFullScreen(nil)
+            return
+        }
+        model.isLiveFullscreen.toggle()
         withAnimation(.easeInOut(duration: 0.2)) {
-            columnVisibility = isPlayerFullscreen ? .detailOnly : .all
+            columnVisibility = model.isLiveFullscreen ? .detailOnly : .all
         }
         guard let window else { return }
         let windowIsFullscreen = window.styleMask.contains(.fullScreen)
-        if windowIsFullscreen != isPlayerFullscreen { window.toggleFullScreen(nil) }
+        if windowIsFullscreen != model.isLiveFullscreen { window.toggleFullScreen(nil) }
     }
 
     private func handleDrop(_ urls: [URL]) -> Bool {
@@ -135,7 +238,11 @@ struct RootView: View {
             if let id { await library.job(for: id)?.wait() }
         }
 
-        if let port = LaunchOptions.xtreamSelfTestPort, xtreamSelfTest == nil {
+        if let port = LaunchOptions.vodSelfTestPort, vodSelfTest == nil {
+            let test = VODSelfTest(model: model, port: port)
+            vodSelfTest = test
+            await test.run()
+        } else if let port = LaunchOptions.xtreamSelfTestPort, xtreamSelfTest == nil {
             let test = XtreamSelfTest(liveTV: liveTV, port: port)
             xtreamSelfTest = test
             await test.run()

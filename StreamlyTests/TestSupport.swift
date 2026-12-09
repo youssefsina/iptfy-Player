@@ -124,6 +124,7 @@ struct LibraryHarness {
             importer: PlaylistImportService(downloader: downloader, database: database, xtream: sync),
             xtreamAuthenticator: XtreamAuthenticationService(transport: downloader, retry: .none)
         )
+        library.makeXtreamClient = { XtreamAPIClient(login: $0, transport: downloader, retry: .none) }
     }
 
     /// Adds a remote playlist served by the mock and waits for the import.

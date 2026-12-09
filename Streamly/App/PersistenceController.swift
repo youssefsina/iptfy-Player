@@ -5,7 +5,7 @@ enum PersistenceController {
     /// Current schema. To change models: copy the latest `StreamlySchemaVn`
     /// to a new version, update the typealiases, and append a stage to
     /// `StreamlyMigrationPlan` (see CLAUDE.md).
-    static var schema: Schema { Schema(versionedSchema: StreamlySchemaV3.self) }
+    static var schema: Schema { Schema(versionedSchema: StreamlySchemaV4.self) }
 
     /// - Parameters:
     ///   - inMemory: ephemeral store (tests, UI tests, self-tests).

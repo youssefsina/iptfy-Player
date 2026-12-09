@@ -47,18 +47,34 @@
 - Faster bulk saves for very large VOD catalogs; incremental sync using `last_modified`
 - Short EPG (`get_short_epg`) in the player; catch-up (`tv_archive`)
 
-## Phase 3 — Movies & Series
-- Browsing UI for VOD and series (categories, posters, search) on top of the Phase 2 foundation
-- Detail views (movie info, seasons/episodes), playback with resume, continue watching
+## Phase 3 — Movies & Series ✅
+See [docs/vod.md](docs/vod.md).
+- New sidebar (Home, Live TV, Movies, Series, Search · Continue Watching, Favorites, Recently Watched ·
+  Playlists, Settings), persisted selection, ⌘1–4 / ⌘F / ⌘,
+- Home shelves (only real content), Movies and Series poster grids paged from the store
+  (categories, playlist filter, search, sorts that the metadata supports)
+- Movie and series details fetched on demand and cached; seasons with specials; tolerant of messy data
+- VOD player overlay: timeline, ±skip, speed, aspect, audio/subtitle tracks, fullscreen, auto-hiding controls
+- Continue Watching with configurable thresholds; auto next episode with countdown
+- Unified favorites/history for channels, movies, series and episodes; global ranked search
+- ArtworkLoader (memory/disk cache, coalescing, cancellation, downsampling, hashed names)
+- Settings (General, Playback, Storage, About); schema V4; M3U movie classification (strict)
+- Tests: unit (catalog, details, navigator, progress, controller, artwork, settings, migration),
+  UI (mock panel), PERF lines, VOD self-test with real playback
+
+### Phase 3 follow-ups
+- Verify Movies & Series against the owner's real provider (only mock panels so far)
+- Series from M3U playlists (needs reliable season/episode metadata)
+- Trailers; "mark season watched"; poster prefetching for the next grid page
 
 ## Phase 4 — EPG & player experience
 - XMLTV EPG download, parsing and caching; now/next in channel list; guide grid
-- Seek (VOD), aspect ratio/crop, last-channel toggle, overlay controls in full screen
+- Last-channel toggle, overlay controls for Live TV in full screen
 - Auto-reconnect for live streams with backoff; Picture-in-Picture
 - Background refresh of playlists and EPG
 
 ## Phase 5 — Library, polish & hardening
-- Settings window (buffering, user agent, theme); favorites ordering/folders
+- More settings (buffering, user agent); favorites ordering/folders
 - Accessibility, localization (String Catalog), app icon
 - Instruments profiling; Developer ID signing + notarization if ever shared
 - Re-evaluate VLCKit 4.x (official SPM) once it ships a stable release
