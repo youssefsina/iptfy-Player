@@ -48,6 +48,9 @@ struct PlaylistEditorSheet: View {
             return true
         }
         .onAppear { focusedField = viewModel.sourceType == .url && viewModel.urlText.isEmpty ? .url : .name }
+        .sheet(item: $viewModel.connectionTest) { test in
+            ConnectionTestSheet(viewModel: test)
+        }
     }
 
     private var form: some View {
@@ -147,6 +150,10 @@ struct PlaylistEditorSheet: View {
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("editor.close")
         Spacer()
+        if viewModel.canTestConnection {
+            Button("Test Connection") { viewModel.testConnection() }
+                .accessibilityIdentifier("editor.testConnection")
+        }
         Button("Edit Source") { viewModel.backToForm() }
             .accessibilityIdentifier("editor.editSource")
         Button("Retry") { viewModel.retry() }
@@ -203,7 +210,11 @@ struct ImportStatusView: View {
                     .foregroundStyle(.orange)
                 Text(message)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("import.error")
+                if let diagnostics = job.diagnostics {
+                    DiagnosticsDisclosure(diagnostics: diagnostics)
+                }
             case .cancelled:
                 Label("Import cancelled", systemImage: "xmark.circle")
                     .font(.headline)

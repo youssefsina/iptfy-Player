@@ -12,6 +12,7 @@ struct AppEnvironment {
     let secureStore: SecureStore
     let modelContainer: ModelContainer
     let downloader: PlaylistDownloading
+    let connectionTester: ConnectionTesting
 
     /// The user's real library and Keychain.
     static func live() -> AppEnvironment {
@@ -19,7 +20,8 @@ struct AppEnvironment {
             makePlaybackEngine: { VLCPlaybackEngine() },
             secureStore: KeychainService(service: keychainService),
             modelContainer: PersistenceController.makeContainer(),
-            downloader: URLSessionPlaylistDownloader()
+            downloader: URLSessionPlaylistDownloader(),
+            connectionTester: URLSessionConnectionTester()
         )
     }
 
@@ -43,7 +45,8 @@ struct AppEnvironment {
             makePlaybackEngine: { VLCPlaybackEngine() },
             secureStore: InMemorySecureStore(),
             modelContainer: container,
-            downloader: URLSessionPlaylistDownloader()
+            downloader: URLSessionPlaylistDownloader(),
+            connectionTester: URLSessionConnectionTester()
         )
     }
 

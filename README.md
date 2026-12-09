@@ -61,6 +61,10 @@ build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
 build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
   --playlist-self-test --exit-after-self-test
 
+# Real HTTP against a local mock IPTV panel (HTTP 884, gzip, redirects,
+# 200k-channel chunked playlist, connection test); synthetic data only
+./scripts/http-integration-check.sh
+
 # Everything above in one go
 ./scripts/verify.sh
 ```
@@ -149,6 +153,27 @@ that the connection (and the credentials in the URL) isn't encrypted. Local
 files keep a read-only security-scoped bookmark, so **Refresh** re-reads them
 without asking again. If a URL turns out to be a single HLS stream (or a media
 stream), it's added as one channel instead of being parsed as a catalog.
+
+### When an import fails
+The sheet shows a specific message (not just "import failed"), with **Retry**,
+**Edit Source**, **Test Connection** and **Close** (which removes a playlist that
+never imported, together with its Keychain item). **Technical Details** lists
+what the server answered: status, selected headers, body type and a short
+scrubbed excerpt of an error page, never a full URL or credential. **Copy
+Details** / **Copy Report** produce text that's safe to send to a provider.
+**Test Connection** (also in a playlist's context menu) checks the playlist URL
+(first 64 KB only) and, for Xtream-style `get.php?username=…&password=…` URLs,
+the provider's documented `player_api.php` account endpoint: sign-in, status,
+expiry, connections and allowed output formats. A failed refresh keeps the
+channels you already had.
+
+**HTTP 884** isn't a standard HTTP status. IPTV panels use it to refuse the
+M3U export (`get.php`), typically when playlist downloads are disabled for the
+line, region or output format, often while the account and its API still
+work. Streamly reports it as a failure and doesn't try to get around it (no
+retries with other identities). Test Connection tells you whether the account
+itself is active; if it is, the provider has to enable M3U access for your line
+(or, for a disallowed `output=`, use one of the formats it lists).
 
 ### Manual check with your own playlist
 Import (URL or file) → summary counts look right → categories in the sidebar

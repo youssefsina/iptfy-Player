@@ -20,6 +20,7 @@
 
 ### Phase 1 follow-ups
 - ~~http:// playlists/logos and bookmark-based refresh of local files~~ ✅ Phase 1.1
+- ~~Actionable import errors (HTTP 884 and other provider codes), sanitized technical details, Test Connection with Xtream account status, cleanup of never-imported playlists~~ ✅ fix/m3u-import-http-884
 - `#EXTVLCOPT` user-agent/referrer per channel (some providers require it) — needs a `PlaybackEngine` option
 - Faster cold catalog load for 100k channels (lazy paging or a cached snapshot); `#Index` once the target is macOS 15
 - Move the Playlists screen into its own window/inspector when Xtream lands

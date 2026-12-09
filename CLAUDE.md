@@ -79,6 +79,13 @@ xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platf
 - Launch-argument values must be single tokens (`--flag=value`): AppKit treats a bare
   argument as a file to open and SwiftUI then launches without its window.
 - `LargePlaylistTests` prints `PERF` lines (parse/import/search/reload at up to 100k channels).
+- Real HTTP: UI tests that need a server host `MockPanelServer` (127.0.0.1, synthetic data);
+  only the UI test *runner* has `network.server` (`Config/StreamlyUITests.entitlements`), never
+  the app. `scripts/http-integration-check.sh` compiles the networking sources against
+  `scripts/http-integration/server.py` (884, gzip, redirects, chunked) and is part of verify.sh.
+- Import failures: never treat a non-2xx status as success, never retry with a different
+  identity/User-Agent to get past a provider refusal. Diagnostics (`ImportDiagnostics`) are
+  sanitized when recorded; `ImportFailureTests` checks credentials never leak.
 
 ## VLCKit notes
 - Version 3.7.3 (libVLC 3.0.23), official binary from download.videolan.org, SHA-256 pinned in

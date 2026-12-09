@@ -7,6 +7,8 @@ import Testing
 final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     enum Stub: Sendable {
         case response(status: Int, mime: String, body: Data)
+        case responseWithHeaders(status: Int, headers: [String: String], body: Data)
+        case redirect(to: URL, status: Int)
         case error(URLError.Code)
         /// Sends headers, then never finishes (until stopLoading).
         case stall
@@ -14,8 +16,13 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
 
     private static let stubs = OSAllocatedUnfairLock(initialState: [String: Stub]())
     private static let stopped = OSAllocatedUnfairLock(initialState: Set<String>())
+    private static let requests = OSAllocatedUnfairLock(initialState: [String: URLRequest]())
 
     static func register(_ stub: Stub, host: String) { stubs.withLock { $0[host] = stub } }
+    /// A stub for one path on a host; takes precedence over the host stub.
+    static func register(_ stub: Stub, host: String, path: String) { stubs.withLock { $0[host + path] = stub } }
+    /// The last request that reached `host` (after URLSession added its headers).
+    static func lastRequest(host: String) -> URLRequest? { requests.withLock { $0[host] } }
     static func wasStopped(host: String) -> Bool { stopped.withLock { $0.contains(host) } }
 
     static func configuration() -> URLSessionConfiguration {
@@ -30,26 +37,37 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let url = request.url!
         let host = url.host() ?? ""
-        switch Self.stubs.withLock({ $0[host] }) ?? .error(.cannotFindHost) {
-        case .response(let status, let mime, let body):
+        Self.requests.withLock { $0[host] = request }
+        let stub = Self.stubs.withLock { $0[host + url.path()] ?? $0[host] } ?? .error(.cannotFindHost)
+        switch stub {
+        case .redirect(let target, let status):
             let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [
-                "Content-Type": mime, "Content-Length": "\(body.count)",
+                "Location": target.absoluteString,
             ])!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            // Deliver in chunks to exercise progress reporting.
-            var offset = 0
-            while offset < body.count {
-                let end = min(offset + 64 * 1024, body.count)
-                client?.urlProtocol(self, didLoad: body.subdata(in: offset..<end))
-                offset = end
-            }
-            client?.urlProtocolDidFinishLoading(self)
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+        case .response(let status, let mime, let body):
+            deliver(url: url, status: status, headers: ["Content-Type": mime, "Content-Length": "\(body.count)"], body: body)
+        case .responseWithHeaders(let status, let headers, let body):
+            deliver(url: url, status: status, headers: headers, body: body)
         case .error(let code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
         case .stall:
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/plain"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         }
+    }
+
+    private func deliver(url: URL, status: Int, headers: [String: String], body: Data) {
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        // Deliver in chunks to exercise progress reporting.
+        var offset = 0
+        while offset < body.count {
+            let end = min(offset + 64 * 1024, body.count)
+            client?.urlProtocol(self, didLoad: body.subdata(in: offset..<end))
+            offset = end
+        }
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {

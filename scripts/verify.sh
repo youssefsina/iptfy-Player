@@ -24,4 +24,7 @@ OUT2="$(mktemp)"
 "$APP" --playlist-self-test --exit-after-self-test >"$OUT2" 2>&1 || true
 grep STREAMLY_PLAYLIST_SELFTEST "$OUT2"
 grep -q "STREAMLY_PLAYLIST_SELFTEST PASS" "$OUT2"
+echo "==> Real-HTTP integration check (884, gzip, redirects, large chunked playlist, connection test)"
+./scripts/http-integration-check.sh | tail -1
+
 echo "==> All checks passed"

@@ -5,6 +5,7 @@ import SwiftUI
 struct PlaylistsScreen: View {
     @Bindable var model: AppModel
     @State private var pendingDelete: PlaylistInfo?
+    @State private var connectionTest: ConnectionTestViewModel?
 
     private var library: PlaylistLibrary { model.library }
 
@@ -43,6 +44,9 @@ struct PlaylistsScreen: View {
                 .accessibilityIdentifier("playlists.list")
             }
         }
+        .sheet(item: $connectionTest) { test in
+            ConnectionTestSheet(viewModel: test)
+        }
         .confirmationDialog(
             "Delete “\(pendingDelete?.name ?? "")”?",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -66,6 +70,11 @@ struct PlaylistsScreen: View {
             Button("Refresh") { library.refresh(playlist.id) }
         }
         Button("Edit…") { model.editorRequest = EditorRequest(mode: .edit(playlist.id)) }
+        if playlist.kind != .m3uFile, let url = library.remoteURL(for: playlist.id) {
+            Button("Test Connection…") {
+                connectionTest = ConnectionTestViewModel(url: url, tester: model.environment.connectionTester)
+            }
+        }
         Button(playlist.isEnabled ? "Disable" : "Enable") {
             Task { await library.setEnabled(playlist.id, !playlist.isEnabled) }
         }

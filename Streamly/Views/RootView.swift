@@ -54,7 +54,8 @@ struct RootView: View {
             PlaylistEditorSheet(
                 viewModel: PlaylistEditorViewModel(
                     library: library, mode: request.mode,
-                    prefillURL: request.prefillURL, prefillFile: request.prefillFile
+                    prefillURL: request.prefillURL, prefillFile: request.prefillFile,
+                    connectionTester: model.environment.connectionTester
                 )
             )
         }

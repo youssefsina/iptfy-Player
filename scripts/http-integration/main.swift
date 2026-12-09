@@ -1,0 +1,57 @@
+// Driver for scripts/http-integration-check.sh: runs the app's real
+// downloader, diagnostics and connection tester against server.py.
+import Foundation
+
+let port = CommandLine.arguments[1]
+let user = "synthetic-user", pass = "synthetic-pass"
+func url(_ path: String) -> URL {
+    URL(string: "http://127.0.0.1:\(port)\(path)?username=\(user)&password=\(pass)&type=m3u_plus&output=ts")!
+}
+var failures = 0
+@MainActor func check(_ ok: Bool, _ name: String) {
+    print("\(ok ? "ok  " : "FAIL") \(name)")
+    if !ok { failures += 1 }
+}
+func noSecrets(_ text: String) -> Bool { !text.contains(user) && !text.contains(pass) }
+
+let downloader = URLSessionPlaylistDownloader()
+
+func download(_ u: URL) async -> (Result<DownloadedPlaylist, Error>, ImportDiagnostics?) {
+    let recorder = ImportDiagnosticsRecorder()
+    let result: Result<DownloadedPlaylist, Error> = await ImportDiagnosticsRecorder.$current.withValue(recorder) {
+        do { return .success(try await downloader.download(from: u) { _ in }) } catch { return .failure(error) }
+    }
+    return (result, recorder.diagnostics)
+}
+
+// 1. A real "HTTP/1.1 884 Unknown" response.
+let (refused, d884) = await download(url("/refused/get.php"))
+if case .failure(let e as PlaylistImportError) = refused { check(e == .httpStatus(884), "884 is reported as HTTP 884") } else { check(false, "884 fails") }
+check(d884?.bodyKind == .html && d884?.bodyExcerpt?.contains("disabled") == true, "884 error body captured")
+check(noSecrets(d884?.report ?? user), "884 diagnostics contain no credentials")
+
+// 2. gzip body with a wrong Content-Type.
+let (gz, _) = await download(url("/gzip/get.php"))
+let gzText = (try? gz.get()).map { String(decoding: $0.data, as: UTF8.self) } ?? ""
+check(gzText.hasPrefix("#EXTM3U") && gzText.contains("الجزيرة مباشر"), "gzip response decoded transparently")
+
+// 3. Redirect.
+let (redirected, dr) = await download(url("/redirect/get.php"))
+check(((try? redirected.get())?.data.count ?? 0) > 0, "redirect followed")
+check(dr?.redirects == ["http://127.0.0.1:\(port)"], "redirect origin recorded")
+
+// 4. Large chunked download without Content-Length.
+let started = ContinuousClock.now
+let (big, _) = await download(url("/chunked/get.php"))
+let bigData = (try? big.get())?.data ?? Data()
+check(bigData.count > 10_000_000, "large chunked playlist downloaded (\(bigData.count / 1_000_000) MB in \(ContinuousClock.now - started))")
+let parsed = M3UParser(options: .init(baseURL: nil, allowFileURLs: false)).parse(String(decoding: bigData, as: UTF8.self))
+check(parsed.entries.count == 200_000, "200,000 channels parsed")
+
+// 5. Connection test against the refusing panel.
+let report = await URLSessionConnectionTester().testConnection(to: url("/refused/get.php"))
+check(report.conclusion.contains("account is active") && report.conclusion.contains("884"), "connection test explains 884")
+check(noSecrets(report.text), "connection report contains no credentials")
+
+print(failures == 0 ? "HTTP_INTEGRATION PASS" : "HTTP_INTEGRATION FAIL (\(failures))")
+exit(failures == 0 ? 0 : 1)

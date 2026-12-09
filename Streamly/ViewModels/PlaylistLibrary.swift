@@ -54,6 +54,8 @@ final class ImportJob {
 
     let playlistID: UUID
     private(set) var state: State = .running(.connecting)
+    /// Sanitized request details of the last attempt (kept in memory only).
+    private(set) var diagnostics: ImportDiagnostics?
     @ObservationIgnored fileprivate(set) var task: Task<Void, Never>?
 
     init(playlistID: UUID) { self.playlistID = playlistID }
@@ -65,7 +67,10 @@ final class ImportJob {
         state = .running(phase)
     }
 
-    fileprivate func complete(_ state: State) { self.state = state }
+    fileprivate func complete(_ state: State, diagnostics: ImportDiagnostics? = nil) {
+        self.state = state
+        self.diagnostics = diagnostics
+    }
 
     /// Waits for the import (including cleanup) to finish.
     func wait() async { await task?.value }
@@ -125,6 +130,12 @@ final class PlaylistLibrary {
         } catch {
             log.error("Legacy secrets migration failed: \(String(describing: type(of: error)), privacy: .public)")
         }
+        // A playlist being added whose first import never succeeded (the app
+        // quit mid-import, or while the failure was on screen) has no data:
+        // remove it and its Keychain item instead of leaving a broken record.
+        // Migrated Phase 0 playlists are `.idle` and are kept.
+        let orphans = fetchPlaylists().filter { $0.currentGeneration == 0 && ($0.status == .importing || $0.status == .failed) }
+        for orphan in orphans { await delete(orphan.id) }
         // Imports that were running when the app quit can't be resumed.
         for playlist in fetchPlaylists() where playlist.status == .importing {
             playlist.status = playlist.currentGeneration > 0 ? .ready : .failed
@@ -400,19 +411,22 @@ final class PlaylistLibrary {
         jobs[id] = job
         let importer = importer, database = database, name = playlist.name
 
+        let recorder = ImportDiagnosticsRecorder()
         job.task = Task { [weak self] in
             do {
-                let summary = try await importer.importPlaylist(
-                    from: source, playlistID: id, playlistName: name, generation: generation, cipher: cipher
-                ) { phase in
-                    Task { @MainActor in job.update(phase) }
+                let summary = try await ImportDiagnosticsRecorder.$current.withValue(recorder) {
+                    try await importer.importPlaylist(
+                        from: source, playlistID: id, playlistName: name, generation: generation, cipher: cipher
+                    ) { phase in
+                        Task { @MainActor in job.update(phase) }
+                    }
                 }
                 try Task.checkCancellation()
                 try await database.activateGeneration(generation, playlistID: id)
                 await self?.finishImport(id: id, generation: generation, summary: summary, job: job)
             } catch {
                 try? await database.discardGeneration(generation, playlistID: id)
-                self?.failImport(id: id, error: error, job: job)
+                self?.failImport(id: id, error: error, job: job, diagnostics: recorder.diagnostics)
             }
         }
     }
@@ -444,7 +458,7 @@ final class PlaylistLibrary {
         job.complete(.finished(summary))
     }
 
-    private func failImport(id: UUID, error: Error, job: ImportJob) {
+    private func failImport(id: UUID, error: Error, job: ImportJob, diagnostics: ImportDiagnostics? = nil) {
         let cancelled = error is CancellationError
         if let playlist = model(id) {
             if cancelled {
@@ -461,8 +475,9 @@ final class PlaylistLibrary {
             job.complete(.cancelled)
         } else {
             let retryable = (error as? PlaylistImportError)?.isRetryable ?? true
-            job.complete(.failed(message: Self.message(for: error), retryable: retryable))
-            log.error("Import failed: \(Self.message(for: error), privacy: .public)")
+            job.complete(.failed(message: Self.message(for: error), retryable: retryable), diagnostics: diagnostics)
+            let status = diagnostics?.httpStatus.map { " status=\($0)" } ?? ""
+            log.error("Import failed\(status, privacy: .public): \(Self.message(for: error), privacy: .public)")
         }
     }
 

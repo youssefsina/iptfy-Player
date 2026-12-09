@@ -28,12 +28,18 @@ final class PlaylistEditorViewModel {
     /// True once the user pressed Import/Save (shows validation errors).
     private(set) var attemptedSubmit = false
 
+    /// Set while the "Test Connection" sheet is shown.
+    var connectionTest: ConnectionTestViewModel?
+
     @ObservationIgnored private let library: PlaylistLibrary
+    @ObservationIgnored private let connectionTester: ConnectionTesting?
     @ObservationIgnored private let originalURLText: String
     @ObservationIgnored private let originalName: String
 
-    init(library: PlaylistLibrary, mode: Mode, prefillURL: URL? = nil, prefillFile: URL? = nil) {
+    init(library: PlaylistLibrary, mode: Mode, prefillURL: URL? = nil, prefillFile: URL? = nil,
+         connectionTester: ConnectionTesting? = nil) {
         self.library = library
+        self.connectionTester = connectionTester
         self.mode = mode
         var name = ""
         var urlText = ""
@@ -210,6 +216,22 @@ final class PlaylistEditorViewModel {
     func cancelImport() {
         guard let activePlaylistID else { return }
         library.cancelImport(activePlaylistID)
+    }
+
+    /// The remote URL the last import used (or the one in the form).
+    private var testableURL: URL? {
+        if let activePlaylistID, let stored = library.remoteURL(for: activePlaylistID), !isEditingAgain {
+            return stored
+        }
+        if sourceType == .url, case .valid(let url) = urlValidation { return url }
+        return nil
+    }
+
+    var canTestConnection: Bool { connectionTester != nil && testableURL != nil }
+
+    func testConnection() {
+        guard let connectionTester, let url = testableURL else { return }
+        connectionTest = ConnectionTestViewModel(url: url, tester: connectionTester)
     }
 
     func retry() {
