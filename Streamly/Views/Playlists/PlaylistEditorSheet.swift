@@ -83,6 +83,19 @@ struct PlaylistEditorSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if viewModel.xtreamLink != nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Use the Xtream Codes API (recommended)", isOn: $viewModel.useXtreamAPI)
+                            .accessibilityIdentifier("editor.useXtream")
+                        Text(viewModel.useXtreamAPI
+                             ? "This is an Xtream Codes link. Streamly signs in with the same server, username and password and loads live TV, movies and series through the provider's API, which keeps working when the provider refuses the M3U download (for example HTTP 884)."
+                             : "Streamly will download the M3U file from this link.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("editor.xtreamNotice")
+                    }
+                }
             } else {
                 LabeledContent("File") {
                     HStack {
@@ -108,7 +121,7 @@ struct PlaylistEditorSheet: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(minHeight: 230)
+        .frame(minHeight: viewModel.xtreamLink == nil ? 230 : 330)
     }
 
     @ViewBuilder
@@ -156,9 +169,18 @@ struct PlaylistEditorSheet: View {
         }
         Button("Edit Source") { viewModel.backToForm() }
             .accessibilityIdentifier("editor.editSource")
-        Button("Retry") { viewModel.retry() }
-            .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("editor.retry")
+        if viewModel.canSwitchToXtream {
+            Button("Retry") { viewModel.retry() }
+                .accessibilityIdentifier("editor.retry")
+            Button("Use Xtream API") { viewModel.switchToXtream() }
+                .keyboardShortcut(.defaultAction)
+                .help("Sign in to this provider's Xtream Codes API with the same account instead of downloading the M3U file")
+                .accessibilityIdentifier("editor.switchToXtream")
+        } else {
+            Button("Retry") { viewModel.retry() }
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("editor.retry")
+        }
     }
 
     private func submit() {

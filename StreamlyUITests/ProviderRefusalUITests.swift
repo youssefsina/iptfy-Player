@@ -33,6 +33,11 @@ final class ProviderRefusalUITests: XCTestCase {
         XCTAssertTrue(url.waitForExistence(timeout: 5))
         url.click()
         url.typeText(address)
+        // These tests cover the plain M3U download path: turn the API off.
+        let useXtream = app.descendants(matching: .any)["editor.useXtream"]
+        XCTAssertTrue(useXtream.waitForExistence(timeout: 5), "Xtream-style link detected")
+        if "\(useXtream.value ?? "")" == "1" { useXtream.click() }
+        XCTAssertEqual("\(useXtream.value ?? "")", "0")
         app.buttons["editor.submit"].click()
         return app
     }

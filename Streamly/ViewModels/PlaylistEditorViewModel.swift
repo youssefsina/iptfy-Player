@@ -28,6 +28,12 @@ final class PlaylistEditorViewModel {
     /// True once the user pressed Import/Save (shows validation errors).
     private(set) var attemptedSubmit = false
 
+    /// For Xtream-style `get.php?username=…&password=…` links: import through
+    /// the provider's Xtream API (player_api.php) instead of downloading the
+    /// M3U file. Many panels refuse the M3U export (e.g. HTTP 884) while the
+    /// API works for the same account. On by default when adding.
+    var useXtreamAPI = true
+
     /// Set while the "Test Connection" sheet is shown.
     var connectionTest: ConnectionTestViewModel?
 
@@ -65,6 +71,40 @@ final class PlaylistEditorViewModel {
         self.sourceType = sourceType
         originalURLText = urlText
         originalName = name
+        if case .edit(let id) = mode {
+            // Editing: only switch a playlist that currently fails.
+            useXtreamAPI = library.playlist(id)?.status == .failed
+        }
+    }
+
+    /// The Xtream login hidden in an Xtream-style M3U link, if any.
+    var xtreamLink: XtreamLogin? {
+        guard sourceType == .url, case .valid(let url) = urlValidation,
+              url.lastPathComponent.lowercased() == "get.php",
+              case .success(let parsed) = XtreamServer.parse(urlText),
+              let username = parsed.embeddedUsername, let password = parsed.embeddedPassword else { return nil }
+        return XtreamLogin(server: parsed.server, credentials: XtreamCredentials(username: username, password: password))
+    }
+
+    /// The import will go through the Xtream API.
+    var importsViaXtream: Bool { useXtreamAPI && xtreamLink != nil }
+
+    /// After a failed M3U import of an Xtream-style link: offer the API.
+    var canSwitchToXtream: Bool {
+        guard let activePlaylistID, xtreamLink != nil, library.playlist(activePlaylistID)?.kind != .xtream else { return false }
+        if case .failed = job?.state { return true }
+        return false
+    }
+
+    func switchToXtream() {
+        guard let activePlaylistID, let login = xtreamLink else { return }
+        do {
+            try library.convertToXtream(activePlaylistID, login: login)
+            useXtreamAPI = true
+            isEditingAgain = false
+        } catch {
+            submitError = PlaylistLibrary.message(for: error)
+        }
     }
 
     var title: String { mode == .add ? "Add Playlist" : "Edit Playlist" }
@@ -167,6 +207,8 @@ final class PlaylistEditorViewModel {
                     // Retrying after a failure with a corrected source.
                     try applySource(to: existing)
                     library.rename(existing, to: resolvedName)
+                } else if importsViaXtream, let login = xtreamLink {
+                    activePlaylistID = try library.addXtreamPlaylist(name: resolvedName, login: login)
                 } else {
                     switch sourceType {
                     case .url:
@@ -181,6 +223,12 @@ final class PlaylistEditorViewModel {
             case .edit(let id):
                 if trimmedName != originalName, !trimmedName.isEmpty { library.rename(id, to: trimmedName) }
                 let sourceChanged = sourceType == .url ? urlText != originalURLText : fileURL != nil
+                if importsViaXtream, let login = xtreamLink, library.playlist(id)?.kind != .xtream,
+                   sourceChanged || library.playlist(id)?.status == .failed {
+                    try library.convertToXtream(id, login: login)
+                    activePlaylistID = id
+                    return false
+                }
                 guard sourceChanged else { return true }
                 try applySource(to: id)
                 activePlaylistID = id
@@ -193,6 +241,11 @@ final class PlaylistEditorViewModel {
     }
 
     private func applySource(to id: UUID) throws {
+        if let login = xtreamLink, importsViaXtream || library.playlist(id)?.kind == .xtream {
+            if library.playlist(id)?.kind == .xtream { try library.updateXtreamLogin(id, login: login) }
+            else { try library.convertToXtream(id, login: login) }
+            return
+        }
         switch sourceType {
         case .url:
             guard case .valid(let url) = urlValidation else { return }

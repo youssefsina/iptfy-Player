@@ -203,6 +203,14 @@ the provider's documented `player_api.php` account endpoint: sign-in, status,
 expiry, connections and allowed output formats. A failed refresh keeps the
 channels you already had.
 
+**Xtream-style links** (`…/get.php?username=…&password=…&type=m3u_plus`)
+entered in the M3U form are detected: by default Streamly imports them
+through the provider's Xtream Codes API with the same server and account
+(live TV, movies and series), which works even when the M3U download is
+refused. Turn off "Use the Xtream Codes API" to download the M3U file
+instead; if that fails, the error screen offers **Use Xtream API**. Editing a
+failing M3U playlist with such a link switches it to the API as well.
+
 **HTTP 884** isn't a standard HTTP status. IPTV panels use it to refuse the
 M3U export (`get.php`), typically when playlist downloads are disabled for the
 line, region or output format, often while the account and its API still

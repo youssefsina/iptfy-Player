@@ -81,7 +81,7 @@ final class PlaylistUITests: XCTestCase {
     func testCategoryNavigationSearchAndFavorites() throws {
         let app = launch(seed: true)
         XCTAssertTrue(app.staticTexts["News One HD"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Sport One"].exists)
+        XCTAssertTrue(app.staticTexts["Sport One"].waitForExistence(timeout: 5))
 
         // Category.
         app.outlines["sidebar"].staticTexts["Sports"].click()

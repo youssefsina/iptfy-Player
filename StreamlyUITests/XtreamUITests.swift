@@ -170,6 +170,28 @@ final class XtreamUITests: XCTestCase {
         XCTAssertTrue(app.buttons["onboarding.xtream"].waitForExistence(timeout: 10), "half-added account removed")
     }
 
+    /// A provider's M3U link (get.php with username/password) pasted in the
+    /// M3U form is imported through the Xtream API.
+    @MainActor
+    func testXtreamStyleM3ULinkImportsViaAPI() {
+        let app = launch()
+        app.buttons["onboarding.importURL"].firstMatch.click()
+        let url = app.textFields["editor.url"]
+        XCTAssertTrue(url.waitForExistence(timeout: 5))
+        url.click()
+        url.typeText("http://127.0.0.1:\(port)/xtream/get.php?username=good&password=synthetic-pass&type=m3u_plus&output=ts")
+        let toggle = app.descendants(matching: .any)["editor.useXtream"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual("\(toggle.value ?? "")", "1", "on by default")
+        app.buttons["editor.submit"].click()
+        let summary = app.staticTexts["import.summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 30))
+        XCTAssertTrue(text(of: summary).contains("3 live channels"), text(of: summary))
+        attachScreenshot(app, "xtream-link-imported")
+        app.buttons["editor.done"].click()
+        XCTAssertTrue(app.outlines["sidebar"].staticTexts["Mock Sports"].waitForExistence(timeout: 10))
+    }
+
     @MainActor
     private func attachScreenshot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())

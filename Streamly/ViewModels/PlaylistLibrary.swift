@@ -292,6 +292,22 @@ final class PlaylistLibrary {
         startImport(id: id, source: .xtream(login))
     }
 
+    /// Switches an M3U-URL playlist whose link is an Xtream `get.php` link to
+    /// the provider's Xtream API (same account, same server) and syncs. The
+    /// stored M3U URL is dropped; only the Xtream login is kept.
+    func convertToXtream(_ id: UUID, login: XtreamLogin) throws {
+        guard let playlist = model(id) else { return }
+        var stored = try loadSecrets(id)
+        stored.xtream = login
+        stored.sourceURL = nil
+        do { try secrets.save(stored, for: id) } catch { throw PlaylistImportError.secureStorage }
+        playlist.kind = .xtream
+        playlist.sourceHint = login.server.displayName
+        save()
+        reloadPlaylists()
+        startImport(id: id, source: .xtream(login))
+    }
+
     /// Re-checks the account (sign-in only, no catalog download) and stores
     /// the provider's answer. Returns the error, if any, for the UI.
     @discardableResult
