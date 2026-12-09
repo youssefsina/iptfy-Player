@@ -3,9 +3,10 @@
 A native macOS IPTV player for personal use — Swift, SwiftUI, SwiftData and VLCKit.
 No Electron, web views, cross-platform frameworks or backend.
 
-> Status: **Phase 1 — M3U playlists & Live TV.** Import your own M3U/M3U8
-> playlist (URL or file), browse categories, search, favorite and watch
-> channels. Xtream Codes and EPG are next on the [roadmap](ROADMAP.md).
+> Status: **Phase 2 — Xtream Codes.** Sign in to an Xtream Codes–compatible
+> provider or import your own M3U/M3U8 playlist (URL or file), browse
+> categories, search, favorite and watch channels. The Movies & Series browser
+> is next on the [roadmap](ROADMAP.md).
 > Streamly ships with no channels or subscriptions — only content you provide.
 
 ## Requirements
@@ -61,8 +62,15 @@ build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
 build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
   --playlist-self-test --exit-after-self-test
 
+# End-to-end Xtream check against the local mock panel (127.0.0.1 only):
+# sign-in errors → sync → category → play via /live/ URLs → switch → refresh
+python3 -u scripts/http-integration/server.py   # prints a port; then:
+build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
+  --xtream-self-test=<port> --exit-after-self-test
+
 # Real HTTP against a local mock IPTV panel (HTTP 884, gzip, redirects,
-# 200k-channel chunked playlist, connection test); synthetic data only
+# 200k-channel chunked playlist, connection test, Xtream API: 401/429/503,
+# 10k live list); synthetic data only
 ./scripts/http-integration-check.sh
 
 # Everything above in one go
@@ -95,11 +103,18 @@ Views (SwiftUI)  ──binds──▶  ViewModels (@Observable, @MainActor)
   - `PlaylistDatabase`: bulk inserts, batch deletes and catalog loads on
     background `ModelContext`s (`@concurrent`, never on the main actor).
   - `LogoImageLoader`: memory + disk cache, ≤ 6 concurrent requests, thumbnails.
+  - Xtream (see [docs/xtream.md](docs/xtream.md)): `XtreamAPI` →
+    `XtreamAPIClient`, `XtreamAuthenticating` → `XtreamAuthenticationService`,
+    `XtreamSyncing` → `XtreamSyncService`; lenient models in `XtreamModels.swift`.
 - **ViewModels** — `PlaylistLibrary` (playlists, imports, catalog, favorites,
-  history), `LiveTVViewModel` (sections, debounced off-main search, channel
-  switching), `PlayerViewModel`, `PlaylistEditorViewModel`.
-- **Models** — versioned SwiftData schema (`StreamlySchemaV1` → `V2`):
-  `Playlist`, `ChannelGroup`, `Channel`, `Favorite`, `PlaybackHistory`.
+  history, Xtream accounts, VOD foundation), `LiveTVViewModel` (sections,
+  debounced off-main search, channel switching), `PlayerViewModel`,
+  `PlaylistEditorViewModel`, `XtreamLoginViewModel`.
+- **Models** — versioned SwiftData schema (`StreamlySchemaV1` → `V2` → `V3`):
+  `Playlist` (M3U URL, local file, direct stream or Xtream), `ChannelGroup`,
+  `Channel`, `Favorite`, `PlaybackHistory`, and since V3 `ContentCategory`,
+  `Movie`, `Series`, `PlaybackProgress`. Current typealiases live in
+  `StreamlyModels.swift`.
   Stream URLs are stored AES-GCM-encrypted (key in the Keychain); no secret is
   stored in plain text. See the header of `StreamlySchemaV2.swift` for the design.
 - **AppEnvironment** is the composition root; `--ui-testing` /
@@ -122,6 +137,7 @@ Streamly/
   Services/Playback/            PlaybackEngine protocol, VLCPlaybackEngine
   Services/Playlists/           M3U parser, decoder, downloader, import service, search folding
   Services/Persistence/         PlaylistDatabase (background SwiftData), legacy secrets migrator
+  Services/Xtream/              Lenient decoding, Xtream models, API client + auth, sync service
   Services/Images/              LogoImageLoader, AsyncSemaphore
   Services/Security/            SecureStore, KeychainService, PlaylistSecrets/cipher, Redactor
   Resources/                    Assets.xcassets
@@ -132,6 +148,26 @@ Packages/VLCKitBinary/          Local SwiftPM wrapper around VLCKit.xcframework
 scripts/fetch-vlckit.sh         Download + verify VLCKit
 scripts/verify.sh               Build, test and playback self-test
 ```
+
+## Using your Xtream Codes account
+
+1. **Xtream Codes Login** on the welcome screen (or ⇧⌘N, or Playlists → Add).
+2. Enter the server URL exactly as your provider gave it (port and path
+   included, e.g. `http://line.example.com:8080`), your username and password.
+   Pasting a full `get.php?username=…&password=…` link fills everything in.
+3. **Test Connection** shows the account status without adding anything;
+   **Add Playlist** signs in, then downloads the live, movie and series lists.
+   Errors say whether the password was rejected, the account expired or is
+   disabled, or the server couldn't be reached.
+4. Playlists → select the account for **Account** details (exactly what the
+   provider reports; "Not provided" otherwise), **Edit…** credentials,
+   **Reconnect** (sign-in only) and **Refresh**.
+
+Your username and password are stored in the Keychain only and sent only to
+that server. http:// servers work but the form warns that credentials travel
+unencrypted. Use only accounts you're authorized to use; Streamly respects the
+provider's answers (expired, disabled, connection limits) and never works
+around them.
 
 ## Using your playlist
 
@@ -189,8 +225,10 @@ the Keychain; the app only ever displays the server name.
   Runtime is enabled.
 - App Transport Security allows plain http (IPTV providers commonly use it);
   https certificate validation is unchanged.
-- Playlist URLs, EPG URLs and the per-playlist encryption key live in the
-  Keychain (one item per playlist); stream URLs are stored AES-GCM-encrypted.
+- Playlist URLs, EPG URLs, Xtream server/username/password and the
+  per-playlist encryption key live in the Keychain (one item per playlist);
+  M3U stream URLs are stored AES-GCM-encrypted, Xtream stream URLs aren't
+  stored at all (built at play time). Deleting a playlist removes its item.
   Logs, error messages and UI only ever show a redacted `scheme://host`.
 - UI tests and self-tests run against an isolated store with in-memory
   secrets; they never read or write your library or Keychain.

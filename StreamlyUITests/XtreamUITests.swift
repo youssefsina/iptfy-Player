@@ -49,6 +49,7 @@ final class XtreamUITests: XCTestCase {
         app.secureTextFields["xtream.password"].typeText(password)
     }
 
+    @MainActor
     private func text(of element: XCUIElement) -> String { element.value as? String ?? element.label }
 
     @MainActor
@@ -138,7 +139,8 @@ final class XtreamUITests: XCTestCase {
         sidebar.staticTexts["Playlists"].click()
         XCTAssertTrue(app.descendants(matching: .any)["account.details"].waitForExistence(timeout: 5))
         XCTAssertEqual(text(of: app.staticTexts["account.statusBadge"]), "Active")
-        XCTAssertEqual(text(of: app.staticTexts["playlist.counts"]), "3 channels · 2 groups · 2 movies · 1 series")
+        // Matched by content: the row's own identifier replaces its children's.
+        XCTAssertTrue(app.staticTexts["3 channels · 2 groups · 2 movies · 1 series"].exists)
         XCTAssertTrue(app.staticTexts["Up to 2"].exists || app.staticTexts["0 of 2 in use"].exists)
         attachScreenshot(app, "xtream-account-details")
         app.terminate()

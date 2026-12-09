@@ -56,6 +56,11 @@ Never force-push. If no remote is configured, report it instead of skipping the 
 - Heavy SwiftData work goes through `PlaylistDatabase` (`@concurrent`, fresh `ModelContext`
   per call); the main context is only for small metadata (playlists, favorites, history).
 - Channels are keyed `(playlistID, generation)`; favorites/history by `(playlistID, stableKey)`.
+- Xtream: `Services/Xtream/` (`XtreamAPIClient`, `XtreamAuthenticationService`, `XtreamSyncService`).
+  Provider JSON is untrusted: decode with `LenientDecoding` helpers, never force-unwrap fields.
+  Credentials live only in `PlaylistSecrets.xtream`; build stream URLs with `XtreamServer` at
+  play time, never store or log them. Never retry 401/403/auth answers or work around
+  expired/disabled accounts. Live stable keys are `x:<stream_id>`, movies `m:<id>`, series `s:<id>`.
 - New files dropped into `Streamly/`, `StreamlyTests/`, `StreamlyUITests/` are picked up
   automatically (synchronized groups); no need to edit project.pbxproj for sources.
 
@@ -78,6 +83,10 @@ xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platf
   in-memory secrets) and seed via `STREAMLY_SEED_M3U`; fixtures use `.invalid` hosts.
 - Launch-argument values must be single tokens (`--flag=value`): AppKit treats a bare
   argument as a file to open and SwiftUI then launches without its window.
+- Xtream tests use `XtreamPanel` (StreamlyTests/XtreamFixtures.swift) on `MockDownloader`;
+  UI tests use `MockPanelServer`'s `/xtream` routes (users `good`, `expired`, `slow`).
+  `--xtream-self-test=<port>` targets 127.0.0.1 only (verify.sh starts server.py for it).
+- `XtreamPerformanceTests` prints `PERF xtream` lines (10k live / 50k movies / 20k series).
 - `LargePlaylistTests` prints `PERF` lines (parse/import/search/reload at up to 100k channels).
 - Real HTTP: UI tests that need a server host `MockPanelServer` (127.0.0.1, synthetic data);
   only the UI test *runner* has `network.server` (`Config/StreamlyUITests.entitlements`), never

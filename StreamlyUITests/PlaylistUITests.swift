@@ -40,8 +40,8 @@ final class PlaylistUITests: XCTestCase {
     func testOnboardingShownWhenLibraryIsEmpty() throws {
         let app = launch(seed: false)
         XCTAssertTrue(app.buttons["onboarding.importURL"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["onboarding.importFile"].exists)
-        XCTAssertTrue(app.staticTexts["Welcome to Streamly"].exists)
+        XCTAssertTrue(app.buttons["onboarding.importFile"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Welcome to Streamly"].waitForExistence(timeout: 5))
     }
 
     @MainActor

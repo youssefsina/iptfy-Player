@@ -60,11 +60,11 @@ final class XtreamSelfTest {
         library.setLiveOutputFormat(id, "m3u8")
         let first = liveTV.visibleChannels[0]
         liveTV.play(first)
-        guard await playback.waitForPlayback(title: first.name) else { return fail("play-1 \(player.statusText)") }
+        guard await playback.waitForPlayback(title: first.name) else { return fail("play-1 \(player.statusText) \(playback.describe(player.diagnostics))") }
         notes.append("ch1=\(playback.describe(player.diagnostics))")
         liveTV.playNext()
         let second = liveTV.visibleChannels[1]
-        guard await playback.waitForPlayback(title: second.name) else { return fail("play-2 \(player.statusText)") }
+        guard await playback.waitForPlayback(title: second.name) else { return fail("play-2 \(player.statusText) \(playback.describe(player.diagnostics))") }
         notes.append("ch2=\(playback.describe(player.diagnostics))")
 
         // 5. Favorite survives a refresh.

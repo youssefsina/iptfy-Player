@@ -25,24 +25,40 @@
 - Faster cold catalog load for 100k channels (lazy paging or a cached snapshot); `#Index` once the target is macOS 15
 - Move the Playlists screen into its own window/inspector when Xtream lands
 
-## Phase 2 — Player experience
-- Seek (VOD), aspect ratio/crop, last-channel toggle, on-screen overlay controls in full screen
-- Auto-reconnect for live streams with backoff
-- Picture-in-Picture / floating window
-- Evaluate `AVPlayerEngine` as a secondary engine for HLS where it performs better
+## Phase 2 — Xtream Codes integration ✅
+- Onboarding: Xtream Codes Login · Import M3U URL · Import Local M3U File
+- Login sheet (server URL with custom port/base path, pasted get.php links, password toggle,
+  Test Connection, http warning) with distinct states: connecting, signing in, synchronizing,
+  success, authentication failed, account expired/disabled, server unavailable, timeout, cancelled
+- `XtreamAPIClient` (lenient JSON, bounded retries with backoff; never retries 401/403/auth answers),
+  `XtreamAuthenticationService`, `XtreamSyncService` (live first, ≤ 2 concurrent requests, atomic generations)
+- Schema V3: account snapshot on `Playlist`, `ContentCategory`, `Movie`, `Series`, `PlaybackProgress`;
+  V2→V3 migration test. Live channels keyed by stream id (`x:<id>`): favorites/history survive syncs
+- Credentials only in the Keychain; live URLs built at play time; deleting removes credentials and data
+- Account details panel (status, expiry, remaining, connections, formats, last sync; "Not provided" when absent),
+  Edit / Reconnect / Refresh; provider-type badges
+- Movies & Series foundation: catalog queries, on-demand movie/series details, VOD/episode URLs, resume positions
+- Tests: ~65 Xtream unit tests, 6 UI tests (mock panel), performance (10k live / 50k movies / 20k series),
+  real-HTTP checks and an Xtream self-test with real playback
 
-## Phase 3 — Xtream Codes & EPG
-- Xtream API client (`URLSession`, async/await): live, VOD, series categories
+### Phase 2 follow-ups
+- Make Live TV usable before movies/series finish saving on a first sync (today the generation
+  becomes visible atomically when the whole sync commits: ~9 s for 80k items on an M1 Pro, Debug)
+- Faster bulk saves for very large VOD catalogs; incremental sync using `last_modified`
+- Short EPG (`get_short_epg`) in the player; catch-up (`tv_archive`)
+
+## Phase 3 — Movies & Series
+- Browsing UI for VOD and series (categories, posters, search) on top of the Phase 2 foundation
+- Detail views (movie info, seasons/episodes), playback with resume, continue watching
+
+## Phase 4 — EPG & player experience
 - XMLTV EPG download, parsing and caching; now/next in channel list; guide grid
+- Seek (VOD), aspect ratio/crop, last-channel toggle, overlay controls in full screen
+- Auto-reconnect for live streams with backoff; Picture-in-Picture
 - Background refresh of playlists and EPG
 
-## Phase 4 — Library & polish
-- Resume positions for VOD; favorites ordering/folders
-- Settings window (buffering, default engine, user agent, theme)
+## Phase 5 — Library, polish & hardening
+- Settings window (buffering, user agent, theme); favorites ordering/folders
 - Accessibility, localization (String Catalog), app icon
-
-## Phase 5 — Hardening & distribution (optional)
-- Performance profiling with Instruments on large playlists (10k+ channels)
-- Crash/log collection via `OSLog`
-- Developer ID signing + notarization if the app is ever shared outside this Mac
+- Instruments profiling; Developer ID signing + notarization if ever shared
 - Re-evaluate VLCKit 4.x (official SPM) once it ships a stable release
