@@ -5,6 +5,7 @@ import Observation
 enum AppSection: Hashable, Sendable {
     case home
     case liveTV
+    case guide
     case movies
     case series
     case search
@@ -20,6 +21,7 @@ enum AppSection: Hashable, Sendable {
         switch self {
         case .home: "Home"
         case .liveTV: "Live TV"
+        case .guide: "TV Guide"
         case .movies: "Movies"
         case .series: "Series"
         case .search: "Search"
@@ -36,6 +38,7 @@ enum AppSection: Hashable, Sendable {
         switch self {
         case .home: "house"
         case .liveTV: "dot.radiowaves.left.and.right"
+        case .guide: "calendar.day.timeline.left"
         case .movies: "film"
         case .series: "tv"
         case .search: "magnifyingglass"
@@ -53,6 +56,7 @@ enum AppSection: Hashable, Sendable {
         switch self {
         case .home: "home"
         case .liveTV: "liveTV"
+        case .guide: "guide"
         case .movies: "movies"
         case .series: "series"
         case .search: "search"
@@ -65,7 +69,7 @@ enum AppSection: Hashable, Sendable {
     }
 
     init?(storageKey: String) {
-        let all: [AppSection] = [.home, .liveTV, .movies, .series, .search, .continueWatching, .favorites, .recents, .playlists]
+        let all: [AppSection] = [.home, .liveTV, .guide, .movies, .series, .search, .continueWatching, .favorites, .recents, .playlists]
         guard let match = all.first(where: { $0.storageKey == storageKey }) else { return nil }
         self = match
     }
@@ -83,7 +87,7 @@ enum AppSection: Hashable, Sendable {
     /// Whether ⌘F has a search field on this screen.
     var hasOwnSearch: Bool {
         switch self {
-        case .liveTV, .movies, .series, .search: true
+        case .liveTV, .guide, .movies, .series, .search: true
         default: false
         }
     }

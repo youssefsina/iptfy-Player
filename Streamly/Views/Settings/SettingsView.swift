@@ -147,6 +147,49 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.skip")
             }
+            Section {
+                Picker("Buffering", selection: $settings.buffering) {
+                    ForEach(BufferingPreference.allCases) { Text($0.title).tag($0) }
+                }
+                .accessibilityIdentifier("settings.buffering")
+                Toggle("Reconnect automatically when a stream drops", isOn: $settings.autoReconnect)
+                    .accessibilityIdentifier("settings.autoReconnect")
+                Toggle("Show stream information button", isOn: $settings.showsDiagnostics)
+                    .accessibilityIdentifier("settings.showsDiagnostics")
+            } header: {
+                Text("Streaming")
+            } footer: {
+                Text("A larger buffer rides out unstable connections; a smaller one switches channels faster. Reconnection tries up to \(ReconnectPolicy().maxAttempts) times with increasing pauses, only after a stream has started, and never opens a second connection. Changes apply to the next stream.")
+                    .font(AppTypography.secondary).foregroundStyle(AppColors.textSecondary)
+            }
+            Section {
+                LanguagePreferenceRow(title: "Audio Language", value: $settings.preferredAudioLanguage, allowsOff: false,
+                                      identifier: "settings.audioLanguage")
+                LanguagePreferenceRow(title: "Subtitles", value: $settings.preferredSubtitleLanguage, allowsOff: true,
+                                      identifier: "settings.subtitleLanguage")
+            } header: {
+                Text("Tracks")
+            } footer: {
+                Text("Choosing a track in the player remembers its language for the next streams.")
+                    .font(AppTypography.secondary).foregroundStyle(AppColors.textSecondary)
+            }
+            Section("TV Guide") {
+                Picker("Update Guide", selection: $settings.guideRefresh) {
+                    ForEach(GuideRefreshInterval.allCases) { Text($0.title).tag($0) }
+                }
+                .accessibilityIdentifier("settings.guideRefresh")
+                Toggle("Show the current programme in Live TV", isOn: $settings.showsProgramInfo)
+                    .accessibilityIdentifier("settings.showsProgramInfo")
+                LabeledContent("Status") {
+                    HStack {
+                        Text(guideStatus).foregroundStyle(AppColors.textSecondary)
+                            .accessibilityIdentifier("settings.guideStatus")
+                        Button("Update Now") { model.guide.refreshAll() }
+                            .disabled(model.guide.isLoading)
+                            .accessibilityIdentifier("settings.guideRefreshNow")
+                    }
+                }
+            }
             Section("Movies & Series") {
                 Picker("When a saved position exists", selection: $settings.resumePreference) {
                     ForEach(ResumePreference.allCases) { Text($0.title).tag($0) }
@@ -188,6 +231,39 @@ struct PlaybackSettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .onChange(of: settings.defaultVolume) { _, volume in model.player.volume = volume }
+    }
+}
+
+extension PlaybackSettingsView {
+    var guideStatus: String {
+        switch model.guide.overallStatus {
+        case .loading: "Downloading…"
+        case .noSource: "No guide in your playlists"
+        case .failed(let message): message
+        case .empty: "The guide has no programmes for your channels"
+        case .loaded(let channels, let programs, let fetchedAt):
+            "\(channels.formatted()) channels, \(programs.formatted()) programmes · updated \(fetchedAt.formatted(.relative(presentation: .named)))"
+        }
+    }
+}
+
+/// A remembered track language: Automatic, Off (subtitles), or the language
+/// picked last in the player (shown as a token, e.g. "english").
+struct LanguagePreferenceRow: View {
+    let title: String
+    @Binding var value: String
+    let allowsOff: Bool
+    let identifier: String
+
+    var body: some View {
+        Picker(title, selection: $value) {
+            Text("Stream Default").tag(TrackLanguagePreference.automatic)
+            if allowsOff { Text("Off").tag(TrackLanguagePreference.off) }
+            if value != TrackLanguagePreference.automatic, value != TrackLanguagePreference.off {
+                Text(value.capitalized).tag(value)
+            }
+        }
+        .accessibilityIdentifier(identifier)
     }
 }
 

@@ -3,6 +3,8 @@ import SwiftUI
 /// Middle column: searchable, lazily rendered channel list.
 struct ChannelListView: View {
     @Bindable var liveTV: LiveTVViewModel
+    /// Current programme under each channel (nil hides it).
+    var guide: GuideViewModel?
     var onOpenFullscreen: () -> Void
     var focusRequest: Int
     @FocusState private var searchFocused: Bool
@@ -53,6 +55,8 @@ struct ChannelListView: View {
                         isFavorite: liveTV.isFavorite(channel),
                         isCurrent: liveTV.isCurrent(channel),
                         showsGroup: !isGroupSection,
+                        program: guide.flatMap { guide in guide.revision >= 0 ? guide.nowNext(channel).now : nil },
+                        now: guide?.now ?? Date(),
                         onToggleFavorite: { liveTV.toggleFavorite(channel) }
                     )
                     .tag(channel.id)
@@ -153,6 +157,9 @@ struct ChannelRow: View {
     let isFavorite: Bool
     let isCurrent: Bool
     let showsGroup: Bool
+    /// Programme on air (from the provider's guide), if known.
+    var program: EPGProgram? = nil
+    var now = Date()
     var onToggleFavorite: () -> Void
 
     var body: some View {
@@ -168,7 +175,18 @@ struct ChannelRow: View {
                 Text(channel.name)
                     .fontWeight(isCurrent ? .semibold : .regular)
                     .lineLimit(1)
-                if showsGroup, !channel.groupName.isEmpty {
+                if let program {
+                    Text(program.title)
+                        .font(AppTypography.secondary)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .lineLimit(1)
+                        .help("\(program.title) · until \(program.end.formatted(date: .omitted, time: .shortened))")
+                        .accessibilityLabel("On now: \(program.title)")
+                        .accessibilityIdentifier("channel.program")
+                    ProgressBar(value: program.progress(at: now))
+                        .frame(height: 3)
+                        .padding(.top, 2)
+                } else if showsGroup, !channel.groupName.isEmpty {
                     Text(channel.groupName)
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -68,6 +68,8 @@ enum Fixtures {
 final class MockDownloader: PlaylistDownloading {
     enum Response: Sendable {
         case text(String)
+        /// Raw bytes (e.g. a gzip file served without Content-Encoding).
+        case data(Data)
         case media
         case failure(PlaylistImportError)
         /// Suspends until cancelled.
@@ -88,6 +90,8 @@ final class MockDownloader: PlaylistDownloading {
             let data = Data(text.utf8)
             progress(DownloadProgress(receivedBytes: Int64(data.count), expectedBytes: Int64(data.count)))
             return DownloadedPlaylist(data: data, finalURL: url, mimeType: "audio/x-mpegurl", textEncodingName: "utf-8", isMediaStream: false)
+        case .data(let data):
+            return DownloadedPlaylist(data: data, finalURL: url, mimeType: "application/octet-stream", textEncodingName: nil, isMediaStream: false)
         case .media:
             return DownloadedPlaylist(data: Data(), finalURL: url, mimeType: "video/mp2t", textEncodingName: nil, isMediaStream: true)
         case .failure(let error):

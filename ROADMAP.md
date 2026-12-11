@@ -98,13 +98,26 @@ See [docs/ui-ux-audit.md](docs/ui-ux-audit.md), [docs/design-system.md](docs/des
 - Release builds don't launch locally: ad-hoc signed with Hardened Runtime, dyld rejects the
   embedded VLCKit ("different Team IDs"); needs a development identity (or an owner decision)
 
-## Phase 5 — EPG & player experience
-- XMLTV EPG download, parsing and caching; now/next in channel list; guide grid
-- Last-channel toggle, overlay controls for Live TV in full screen
-- Auto-reconnect for live streams with backoff; Picture-in-Picture
-- Background refresh of playlists and EPG
+## Phase 5 — EPG, advanced playback & reliability ✅
+- TV guide from XMLTV (Xtream `xmltv.php`, M3U `url-tvg`), gzip, time zones, 8-day window,
+  local cache, automatic refresh; Xtream short-EPG fallback
+- TV Guide screen (paged timeline, days, category filter, search, programme details);
+  current programme and progress in Live TV rows and the player bar
+- Bounded auto-reconnect with backoff, stall detection, buffering presets, remembered
+  audio/subtitle languages, codec/bitrate/frame-rate diagnostics, cleanup on stop/quit
+- Fixed: a pause could turn into "buffering" (libVLC cache refill), the cause of the VOD
+  self-test's intermittent `FAIL(pause)`
+- Headless VLC check, hidden launch probe, Release signing check
+- Details: docs/epg-playback.md
+
+### Phase 5 follow-ups
+- Release launch needs the owner's Apple Development team (`scripts/release-check.sh`)
+- In-process real-provider check (hidden; Keychain reads without UI need a signed build)
+- Catch-up/timeshift, reminders and EPG for M3U files without `url-tvg` (out of scope so far)
 
 ## Phase 6 — Final Quality Assurance, library & hardening
+- New UI to verify interactively: TV Guide screen, programme rows, playback settings,
+  stream information
 - Deferred interactive verification (with the owner's permission, `./scripts/verify.sh --ui`):
   all UI tests incl. `PremiumUITests` and the new full-screen test, the four playback
   self-tests, the screenshot tour at every size, manual full-screen/VoiceOver passes

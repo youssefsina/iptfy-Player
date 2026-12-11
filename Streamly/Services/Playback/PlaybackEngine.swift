@@ -24,6 +24,36 @@ struct PlaybackDiagnostics: Equatable, Sendable {
     var durationSeconds: Double = 0
     /// Whether the engine can seek in the current media.
     var isSeekable = false
+    /// Codec names as reported by the media (e.g. "H.264", "AAC"); nil when unknown.
+    var videoCodec: String?
+    var audioCodec: String?
+    /// Frames per second of the video track (0 when unknown).
+    var frameRate: Double = 0
+    var audioChannels = 0
+    var audioSampleRate = 0
+    /// Current input bitrate in kbit/s (0 when unknown).
+    var inputBitrateKbps: Double = 0
+    /// Pictures dropped by the decoder or display (late frames).
+    var lostPictures = 0
+}
+
+/// Readable names for the four-character codec codes libVLC reports.
+enum CodecName {
+    static func describe(fourCC: UInt32) -> String? {
+        guard fourCC != 0 else { return nil }
+        let bytes = [UInt8(fourCC & 0xff), UInt8((fourCC >> 8) & 0xff), UInt8((fourCC >> 16) & 0xff), UInt8((fourCC >> 24) & 0xff)]
+        let code = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+        guard !code.isEmpty else { return nil }
+        return known[code.lowercased()] ?? code.uppercased()
+    }
+
+    static let known: [String: String] = [
+        "h264": "H.264", "avc1": "H.264", "hevc": "HEVC", "h265": "HEVC", "hvc1": "HEVC",
+        "mpgv": "MPEG-2", "mp2v": "MPEG-2", "mp4v": "MPEG-4", "vp80": "VP8", "vp90": "VP9", "av01": "AV1",
+        "mp4a": "AAC", "aac ": "AAC", "mpga": "MPEG Audio", "mp3 ": "MP3", "a52 ": "AC-3", "a52": "AC-3",
+        "eac3": "E-AC-3", "dts ": "DTS", "dts": "DTS", "opus": "Opus", "vorb": "Vorbis", "flac": "FLAC",
+        "subt": "Text", "tx3g": "Text", "dvbs": "DVB", "cc1": "Closed Captions",
+    ]
 }
 
 /// Picture shape choices of the player.
@@ -82,6 +112,8 @@ protocol PlaybackEngine: AnyObject {
     /// Playback speed (1 = normal). Applies to seekable media.
     var rate: Float { get set }
     var aspect: VideoAspect { get set }
+    /// Network buffer for the next `play` (libVLC `network-caching`, ms).
+    var networkCachingMilliseconds: Int { get set }
 
     /// Starts `url` (at `startAt` seconds for on-demand media), first tearing
     /// down any current media so only one stream connection exists at a time.

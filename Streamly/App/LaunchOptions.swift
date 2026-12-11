@@ -75,7 +75,13 @@ enum LaunchOptions {
     static var hostingUnitTests: Bool {
         !uiTesting && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
-    static var isolatedEnvironment: Bool { hostingUnitTests || uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil || showcase }
+    /// `--launch-probe`: start hidden with an isolated store, print
+    /// STREAMLY_LAUNCH_OK and quit. Verifies a build launches (signing,
+    /// embedded VLCKit) without showing anything or touching user data.
+    static var launchProbe: Bool { arguments.contains("--launch-probe") }
+    /// No window, no Dock icon, no activation.
+    static var runsHidden: Bool { hostingUnitTests || launchProbe }
+    static var isolatedEnvironment: Bool { launchProbe || hostingUnitTests || uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil || showcase }
 
     static var uiTestingStoreName: String? { value(of: "--ui-testing-store") }
 

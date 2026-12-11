@@ -80,6 +80,48 @@ enum ResumePreference: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// How much the player buffers network streams (libVLC `network-caching`).
+enum BufferingPreference: String, CaseIterable, Identifiable, Sendable {
+    case low, normal, high, maximum
+    var id: String { rawValue }
+    var milliseconds: Int {
+        switch self {
+        case .low: 600
+        case .normal: 1500
+        case .high: 3000
+        case .maximum: 6000
+        }
+    }
+    var title: String {
+        switch self {
+        case .low: "Low (0.6 s, faster switching)"
+        case .normal: "Normal (1.5 s)"
+        case .high: "High (3 s)"
+        case .maximum: "Maximum (6 s, unstable connections)"
+        }
+    }
+}
+
+/// Preferred track language. `automatic` keeps the stream's default track.
+struct TrackLanguagePreference: Equatable, Sendable {
+    static let automatic = ""
+    static let off = "off"
+}
+
+/// How often the TV guide is downloaded again (0 = only on request).
+enum GuideRefreshInterval: Int, CaseIterable, Identifiable, Sendable {
+    case manual = 0, sixHours = 6, twelveHours = 12, daily = 24
+    var id: Int { rawValue }
+    var title: String {
+        switch self {
+        case .manual: "Manually"
+        case .sixHours: "Every 6 Hours"
+        case .twelveHours: "Every 12 Hours"
+        case .daily: "Every Day"
+        }
+    }
+}
+
 /// Non-sensitive preferences, stored in `UserDefaults`. Account details and
 /// credentials never go here (they're in the Keychain).
 @MainActor
@@ -104,6 +146,18 @@ final class AppSettings {
     /// Live TV columns hidden by the user (restored at launch).
     var liveCategoriesHidden: Bool { didSet { set(liveCategoriesHidden, "liveCategoriesHidden") } }
     var liveChannelsHidden: Bool { didSet { set(liveChannelsHidden, "liveChannelsHidden") } }
+    var buffering: BufferingPreference { didSet { set(buffering.rawValue, "buffering") } }
+    /// Reconnect a stream that drops after it started (bounded, with backoff).
+    var autoReconnect: Bool { didSet { set(autoReconnect, "autoReconnect") } }
+    /// Shows the stream-information button in the player.
+    var showsDiagnostics: Bool { didSet { set(showsDiagnostics, "showsDiagnostics") } }
+    /// Language token of the preferred audio track ("" = stream default).
+    var preferredAudioLanguage: String { didSet { set(preferredAudioLanguage, "preferredAudioLanguage") } }
+    /// Language token of the preferred subtitles ("" = stream default, "off").
+    var preferredSubtitleLanguage: String { didSet { set(preferredSubtitleLanguage, "preferredSubtitleLanguage") } }
+    var guideRefresh: GuideRefreshInterval { didSet { set(guideRefresh.rawValue, "guideRefresh") } }
+    /// Current programme and progress under each Live TV channel.
+    var showsProgramInfo: Bool { didSet { set(showsProgramInfo, "showsProgramInfo") } }
     /// Last sidebar section (for `StartupScreen.lastUsed`).
     var lastSection: String? { didSet { defaults.set(lastSection, forKey: "lastSection") } }
 
@@ -128,6 +182,13 @@ final class AppSettings {
         reduceMotion = defaults.object(forKey: "reduceMotion") as? Bool ?? false
         liveCategoriesHidden = defaults.object(forKey: "liveCategoriesHidden") as? Bool ?? false
         liveChannelsHidden = defaults.object(forKey: "liveChannelsHidden") as? Bool ?? false
+        buffering = BufferingPreference(rawValue: defaults.string(forKey: "buffering") ?? "") ?? .normal
+        autoReconnect = defaults.object(forKey: "autoReconnect") as? Bool ?? true
+        showsDiagnostics = defaults.object(forKey: "showsDiagnostics") as? Bool ?? true
+        preferredAudioLanguage = defaults.string(forKey: "preferredAudioLanguage") ?? TrackLanguagePreference.automatic
+        preferredSubtitleLanguage = defaults.string(forKey: "preferredSubtitleLanguage") ?? TrackLanguagePreference.automatic
+        guideRefresh = GuideRefreshInterval(rawValue: defaults.object(forKey: "guideRefresh") as? Int ?? 12) ?? .twelveHours
+        showsProgramInfo = defaults.object(forKey: "showsProgramInfo") as? Bool ?? true
     }
 
     private func set(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }

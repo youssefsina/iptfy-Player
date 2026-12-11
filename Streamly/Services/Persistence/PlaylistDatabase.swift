@@ -18,6 +18,10 @@ struct ChannelSummary: Identifiable, Hashable, Sendable {
     /// Xtream channels: the URL is built from Keychain credentials at play time.
     var xtreamStreamID: Int? = nil
     var streamExtension: String? = nil
+    /// XMLTV channel id (`tvg-id` / Xtream `epg_channel_id`), for the guide.
+    var tvgID: String? = nil
+    /// Name as the guide knows it (`tvg-name`), used when there's no id match.
+    var tvgName: String? = nil
 
     var ref: ChannelRef { ChannelRef(playlistID: playlistID, key: key) }
 
@@ -233,7 +237,8 @@ struct PlaylistDatabase: Sendable {
                     groupName: row.groupName, logoURL: row.logoURLString.flatMap(URL.init(string:)),
                     searchText: row.searchText + " " + foldedPlaylistName,
                     encryptedStreamURL: row.encryptedStreamURL,
-                    xtreamStreamID: row.xtreamStreamID, streamExtension: row.streamExtension
+                    xtreamStreamID: row.xtreamStreamID, streamExtension: row.streamExtension,
+                    tvgID: row.tvgID, tvgName: row.tvgName
                 )
                 catalog.channels.append(summary)
                 catalog.indicesByGroup[GroupKey(playlistID: id, name: row.groupName), default: []].append(index)

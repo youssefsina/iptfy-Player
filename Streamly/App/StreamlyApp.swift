@@ -13,7 +13,11 @@ struct StreamlyApp: App {
         // WindowGroup (not `Window`) is used because a `Window` scene restored
         // as closed would not reopen at launch.
         NSWindow.allowsAutomaticWindowTabbing = false
-        if LaunchOptions.hostingUnitTests {
+        if LaunchOptions.launchProbe {
+            print("STREAMLY_LAUNCH_OK libvlc=\(VLCPlaybackEngine.libraryVersion)")
+            exit(0)
+        }
+        if LaunchOptions.runsHidden {
             // Unit-test host: no Dock icon, no activation, no visible window.
             NSApplication.shared.setActivationPolicy(.prohibited)
             NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { _ in
@@ -57,6 +61,7 @@ final class AppModel {
     let home: HomeViewModel
     let search: GlobalSearchViewModel
     let keyboard: PlayerKeyboardController
+    let guide: GuideViewModel
     /// Requests from menus/onboarding for the views to act on.
     var editorRequest: EditorRequest?
     /// Shows the Xtream Codes login sheet (add, or edit credentials).
@@ -72,6 +77,15 @@ final class AppModel {
         library = environment.makeLibrary()
         player = PlayerViewModel(engine: environment.makePlaybackEngine())
         player.volume = settings.defaultVolume
+        player.preferences = { [settings] in
+            PlaybackPreferences(networkCachingMilliseconds: settings.buffering.milliseconds,
+                                autoReconnect: settings.autoReconnect,
+                                audioLanguage: settings.preferredAudioLanguage,
+                                subtitleLanguage: settings.preferredSubtitleLanguage)
+        }
+        player.onTrackPreferenceChange = { [settings] isAudio, token in
+            if isAudio { settings.preferredAudioLanguage = token } else { settings.preferredSubtitleLanguage = token }
+        }
         liveTV = LiveTVViewModel(library: library, player: player)
         vod = VODPlaybackController(library: library, player: player, settings: settings)
         navigation = AppNavigation()
@@ -82,6 +96,19 @@ final class AppModel {
         home = HomeViewModel(library: library)
         search = GlobalSearchViewModel(library: library)
         keyboard = PlayerKeyboardController()
+        guide = GuideViewModel(library: library, loader: EPGLoader(transport: environment.downloader),
+                               cache: LaunchOptions.isolatedEnvironment ? nil : .standard)
+        guide.refreshIntervalHours = { [settings] in settings.guideRefresh.rawValue }
+        // Chain the catalog callbacks: Live TV first, then the guide.
+        let liveCatalogChange = library.onCatalogChange
+        library.onCatalogChange = { [guide] in liveCatalogChange?(); guide.catalogChanged() }
+        let livePlaylistRemoved = library.onPlaylistRemoved
+        library.onPlaylistRemoved = { [guide] id in livePlaylistRemoved?(id); guide.remove(id) }
+        if !LaunchOptions.runsHidden { guide.start() }
+        // Close the stream connection cleanly when the app quits.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [player] _ in
+            MainActor.assumeIsolated { player.stop() }
+        }
         vod.onStart = { [weak self] in self?.liveTV.releasePlayer() }
         keyboard.model = self
         keyboard.install()

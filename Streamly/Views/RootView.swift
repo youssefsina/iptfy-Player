@@ -89,7 +89,7 @@ struct RootView: View {
     @ViewBuilder
     private var detail: some View {
         let section = navigation.section ?? .home
-        if library.hasBootstrapped && library.isEmpty && [.home, .liveTV, .movies, .series].contains(section) {
+        if library.hasBootstrapped && library.isEmpty && [.home, .liveTV, .guide, .movies, .series].contains(section) {
             OnboardingView(model: model)
         } else {
             switch section {
@@ -100,6 +100,8 @@ struct RootView: View {
                 }
             case .liveTV:
                 liveTVScreen
+            case .guide:
+                TVGuideView(model: model, guide: model.guide)
             case .movies:
                 stack(.movies) { CatalogBrowserView(model: model, browser: model.movies) }
             case .series:
@@ -118,7 +120,7 @@ struct RootView: View {
             case .settings:
                 SettingsView(model: model, isInline: true)
             case .sample:
-                PlayerScreen(viewModel: model.player, liveTV: nil, isFullscreen: model.isLiveFullscreen,
+                PlayerScreen(viewModel: model.player, liveTV: nil, showsDiagnosticsButton: model.settings.showsDiagnostics, isFullscreen: model.isLiveFullscreen,
                              showsSurface: !model.vod.isActive, onToggleFullscreen: { model.toggleFullscreen() })
             }
         }
@@ -147,7 +149,7 @@ struct RootView: View {
                         Divider()
                     }
                     if !settings.liveChannelsHidden {
-                        ChannelListView(liveTV: liveTV, onOpenFullscreen: {
+                        ChannelListView(liveTV: liveTV, guide: model.settings.showsProgramInfo ? model.guide : nil, onOpenFullscreen: {
                             if !model.isLiveFullscreen { model.toggleFullscreen() }
                         }, focusRequest: navigation.searchFocusRequest)
                         .frame(width: narrow ? AppLayout.channelColumnWidth.min + 20 : AppLayout.channelColumnWidth.ideal)
@@ -155,7 +157,7 @@ struct RootView: View {
                         Divider()
                     }
                 }
-                PlayerScreen(viewModel: model.player, liveTV: liveTV, isFullscreen: model.isLiveFullscreen,
+                PlayerScreen(viewModel: model.player, liveTV: liveTV, guide: model.settings.showsProgramInfo ? model.guide : nil, showsDiagnosticsButton: model.settings.showsDiagnostics, isFullscreen: model.isLiveFullscreen,
                              showsSurface: !model.vod.isActive, onToggleFullscreen: { model.toggleFullscreen() })
                     .frame(minWidth: 320)
             }

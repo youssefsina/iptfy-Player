@@ -24,6 +24,9 @@ struct PlayerViewModelTests {
 
     @Test func engineStateChangesPropagate() {
         let vm = PlayerViewModel(engine: engine)
+        // Propagation only: reconnection (on by default) is covered by
+        // PlaybackRecoveryTests and would show "Reconnecting…" here.
+        vm.preferences = { PlaybackPreferences(autoReconnect: false) }
         vm.play(stream)
         engine.emit(.playing)
         #expect(vm.isPlaying)

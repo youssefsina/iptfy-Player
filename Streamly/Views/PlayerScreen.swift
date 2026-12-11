@@ -3,6 +3,10 @@ import SwiftUI
 struct PlayerScreen: View {
     @Bindable var viewModel: PlayerViewModel
     var liveTV: LiveTVViewModel?
+    /// Current programme of the live channel (nil: not shown).
+    var guide: GuideViewModel?
+    /// Settings ▸ Playback ▸ Show stream information button.
+    var showsDiagnosticsButton = true
     var isFullscreen = false
     /// False while the movie player owns the video view (only one place
     /// may host it).
@@ -24,6 +28,8 @@ struct PlayerScreen: View {
 
             Divider()
             PlayerControlsView(
+                guide: guide,
+                showsDiagnosticsButton: showsDiagnosticsButton,
                 viewModel: viewModel, liveTV: liveTV,
                 isFullscreen: isFullscreen, onToggleFullscreen: onToggleFullscreen
             )
@@ -104,6 +110,8 @@ private struct PlayerMessageView<Actions: View>: View {
 }
 
 struct PlayerControlsView: View {
+    var guide: GuideViewModel?
+    var showsDiagnosticsButton = true
     @Bindable var viewModel: PlayerViewModel
     var liveTV: LiveTVViewModel?
     var isFullscreen = false
@@ -165,7 +173,7 @@ struct PlayerControlsView: View {
 
             if density != .compact { trackMenus }
 
-            if viewModel.canControl {
+            if viewModel.canControl, showsDiagnosticsButton {
                 Button { showsDiagnostics.toggle() } label: {
                     Image(systemName: "info.circle").frame(width: 26, height: 26)
                 }
@@ -272,6 +280,12 @@ struct PlayerControlsView: View {
         return "speaker.wave.3.fill"
     }
 
+    private var currentProgram: EPGProgram? {
+        guard let guide, let channel = liveTV?.currentChannel else { return nil }
+        _ = guide.revision
+        return guide.nowNext(channel).now
+    }
+
     private var nowPlaying: some View {
         HStack(spacing: AppSpacing.xs) {
             if let item = viewModel.nowPlaying, liveTV?.currentChannel != nil {
@@ -294,6 +308,14 @@ struct PlayerControlsView: View {
                         .foregroundStyle(viewModel.failureMessage == nil ? AnyShapeStyle(AppColors.textSecondary) : AnyShapeStyle(AppColors.danger))
                         .lineLimit(1)
                         .accessibilityIdentifier("player.status")
+                    if viewModel.isPlaying, let program = currentProgram {
+                        Text("· \(program.title)")
+                            .font(AppTypography.metadata)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .lineLimit(1)
+                            .help("\(program.title) · until \(program.end.formatted(date: .omitted, time: .shortened))")
+                            .accessibilityIdentifier("player.program")
+                    }
                 }
             }
         }
@@ -354,10 +376,23 @@ struct PlaybackDiagnosticsView: View {
             Grid(alignment: .leading, horizontalSpacing: AppSpacing.md, verticalSpacing: 4) {
                 row("Status", viewModel.statusText)
                 if d.videoSize.width > 0 { row("Resolution", "\(Int(d.videoSize.width)) × \(Int(d.videoSize.height))") }
+                if let codec = d.videoCodec {
+                    row("Video", [codec, d.frameRate > 0 ? String(format: "%.3g fps", d.frameRate) : nil].compactMap { $0 }.joined(separator: " · "))
+                }
+                if let codec = d.audioCodec {
+                    row("Audio", [codec, d.audioChannels > 0 ? "\(d.audioChannels) ch" : nil,
+                                  d.audioSampleRate > 0 ? "\(d.audioSampleRate / 1000) kHz" : nil].compactMap { $0 }.joined(separator: " · "))
+                }
+                if d.inputBitrateKbps > 0 {
+                    row("Bitrate", d.inputBitrateKbps >= 1000 ? String(format: "%.1f Mbit/s", d.inputBitrateKbps / 1000)
+                                                               : String(format: "%.0f kbit/s", d.inputBitrateKbps))
+                }
                 row("Audio tracks", "\(d.audioTrackCount)")
                 row("Decoded frames", d.decodedVideoFrames.formatted())
                 row("Displayed pictures", d.displayedPictures.formatted())
                 row("Audio buffers", d.playedAudioBuffers.formatted())
+                row("Dropped pictures", d.lostPictures.formatted())
+                if viewModel.reconnectCount > 0 { row("Reconnections", "\(viewModel.reconnectCount)") }
                 if d.durationSeconds > 0 {
                     row("Position", "\(Theme.timecode(d.positionSeconds)) / \(Theme.timecode(d.durationSeconds))")
                 }

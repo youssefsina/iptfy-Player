@@ -25,6 +25,8 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
     /// Set by `pause()`: libVLC also reports "paused" on its own when some
     /// on-demand streams (HLS) reach their end.
     private var pauseRequested = false
+    /// Bytes read at the last bitrate sample.
+    private var lastReadSample: (bytes: Int64, time: Date)?
 
     private(set) var state: PlaybackState = .idle {
         didSet { if state != oldValue { onChange?() } }
@@ -63,11 +65,17 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
     static let openFailureMessage = "This stream couldn't be played. The server may be unreachable, the channel offline, the credentials expired, or the format unsupported."
 
 
-    override init() {
+    /// `headless`: dummy audio and video outputs (no sound, no picture), for
+    /// non-interactive checks that must not disturb the user.
+    init(headless: Bool = false) {
         vlcVideoView = VLCVideoView(frame: .zero)
         vlcVideoView.backColor = .black
         vlcVideoView.fillScreen = false
-        player = VLCMediaPlayer(videoView: vlcVideoView)
+        if headless {
+            player = VLCMediaPlayer(library: VLCLibrary(options: ["--aout=dummy", "--vout=dummy", "--no-video-title-show"]))
+        } else {
+            player = VLCMediaPlayer(videoView: vlcVideoView)
+        }
         super.init()
         player.delegate = self
     }
@@ -84,6 +92,8 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         didSet { applyAspect() }
     }
 
+    var networkCachingMilliseconds = 1500
+
     func play(url: URL, startAt: Double?) {
         // Tear down the previous stream first: VLCMediaPlayer.stop() joins the
         // input thread, so its network connection is closed before we open
@@ -93,7 +103,7 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         }
         let media = VLCMedia(url: url)
         // Network caching in ms; IPTV streams benefit from a little headroom.
-        media.addOptions(["network-caching": 1500])
+        media.addOptions(["network-caching": max(200, min(20_000, networkCachingMilliseconds))])
         pendingStart = nil
         if let startAt, startAt.isFinite, startAt > 1 {
             media.addOption(":start-time=\(String(format: "%.1f", startAt))")
@@ -102,6 +112,7 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         player.media = media
         diagnostics = PlaybackDiagnostics()
         tracks = MediaTracks()
+        lastReadSample = nil
         awaitingNewMedia = true
         pauseRequested = false
         currentMediaPlayed = false
@@ -145,6 +156,8 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         awaitingNewMedia = false
         stopRequested = true
         player.stop()
+        // Release the media (and its demuxer/network state) right away.
+        player.media = nil
         stopStatsTimer()
         tracks = MediaTracks()
         state = .stopped
@@ -228,6 +241,38 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
             next.displayedPictures = Int(stats.displayedPictures)
             next.decodedAudioBlocks = Int(stats.decodedAudio)
             next.playedAudioBuffers = Int(stats.playedAudioBuffers)
+            next.lostPictures = Int(stats.lostPictures)
+            // Bitrate from the bytes read since the last sample (libVLC's own
+            // bitrate field stays 0 for many HLS streams).
+            let now = Date()
+            let read = max(Int64(stats.readBytes), Int64(stats.demuxReadBytes))
+            if let last = lastReadSample, read >= last.bytes {
+                let seconds = now.timeIntervalSince(last.time)
+                if seconds >= 1.5 {
+                    let kbps = Double(read - last.bytes) * 8 / 1000 / seconds
+                    next.inputBitrateKbps = next.inputBitrateKbps == 0 ? kbps : next.inputBitrateKbps * 0.6 + kbps * 0.4
+                    lastReadSample = (read, now)
+                }
+            } else {
+                lastReadSample = (read, now)
+            }
+        }
+        let missingInfo = next.videoCodec == nil || next.audioCodec == nil || next.frameRate == 0 || next.audioChannels == 0
+        if missingInfo, let info = player.media?.tracksInformation {
+            for case let track as [String: Any] in info {
+                let type = track[VLCMediaTracksInformationType] as? String
+                let codec = (track[VLCMediaTracksInformationCodec] as? NSNumber).flatMap { CodecName.describe(fourCC: $0.uint32Value) }
+                if type == VLCMediaTracksInformationTypeVideo {
+                    next.videoCodec = next.videoCodec ?? codec
+                    let rate = (track[VLCMediaTracksInformationFrameRate] as? NSNumber)?.doubleValue ?? 0
+                    let denominator = (track[VLCMediaTracksInformationFrameRateDenominator] as? NSNumber)?.doubleValue ?? 0
+                    if rate > 0, denominator > 0 { next.frameRate = rate / denominator }
+                } else if type == VLCMediaTracksInformationTypeAudio {
+                    next.audioCodec = next.audioCodec ?? codec
+                    next.audioChannels = max(next.audioChannels, (track[VLCMediaTracksInformationAudioChannelsNumber] as? NSNumber)?.intValue ?? 0)
+                    next.audioSampleRate = max(next.audioSampleRate, (track[VLCMediaTracksInformationAudioRate] as? NSNumber)?.intValue ?? 0)
+                }
+            }
         }
         diagnostics = next
         refreshTracks()
@@ -237,8 +282,12 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
     private func mapState(_ vlcState: VLCMediaPlayerState) -> PlaybackState {
         switch vlcState {
         case .opening: return .opening
-        // libVLC reports "buffering" repeatedly during normal playback.
-        case .buffering: return player.isPlaying ? .playing : .buffering
+        // libVLC reports "buffering" repeatedly during normal playback, and
+        // also right after a pause (it keeps filling its cache): a pause the
+        // user asked for stays a pause until `resume()`.
+        case .buffering:
+            if pauseRequested { return .paused }
+            return player.isPlaying ? .playing : .buffering
         case .playing: return .playing
         case .paused: return !pauseRequested && player.isSeekable && isAtEnd ? .ended : .paused
         case .stopped: return .stopped
@@ -283,6 +332,6 @@ extension VLCPlaybackEngine: @preconcurrency VLCMediaPlayerDelegate {
     func mediaPlayerTimeChanged(_ aNotification: Notification) {
         guard !awaitingNewMedia else { return }
         if player.isPlaying { currentMediaPlayed = true }
-        if state != .playing, player.isPlaying { state = .playing }
+        if state != .playing, player.isPlaying, !pauseRequested { state = .playing }
     }
 }

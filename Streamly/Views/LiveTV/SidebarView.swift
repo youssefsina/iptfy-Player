@@ -14,6 +14,7 @@ struct SidebarView: View {
             Section("Discover") {
                 row(.home, id: "sidebar.home")
                 row(.liveTV, id: "sidebar.liveTV", count: library.catalog.channels.count)
+                row(.guide, id: "sidebar.guide")
                 row(.movies, id: "sidebar.movies", count: enabled.reduce(0) { $0 + $1.movieCount })
                 row(.series, id: "sidebar.series", count: enabled.reduce(0) { $0 + $1.seriesCount })
                 row(.search, id: "sidebar.search")

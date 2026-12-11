@@ -177,6 +177,7 @@ final class ShowcasePlaybackEngine: PlaybackEngine {
     var isMuted = false
     var rate: Float = 1
     var aspect: VideoAspect = .automatic
+    var networkCachingMilliseconds = 1500
     var onChange: (@MainActor () -> Void)?
     /// Plain layer-backed view (an NSImageView would report the image's
     /// intrinsic size and push the layout around).

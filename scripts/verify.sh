@@ -3,7 +3,9 @@
 #   --quick [Suite …]  Debug build + targeted non-interactive unit tests
 #                      (default suites: AppConfigurationTests DesignSystemTests).
 #   --full             (default) Debug + Release builds, every unit/integration/
-#                      performance test, and the real-HTTP integration check.
+#                      performance test, the real-HTTP integration check, a
+#                      hidden launch probe and the headless VLC playback check
+#                      (dummy audio/video: no window, no sound).
 #                      Nothing takes over the screen: the app only hosts the
 #                      unit tests in the background (LaunchOptions.hostingUnitTests).
 #   --ui               Interactive: UI tests and the four playback self-tests.
@@ -47,6 +49,11 @@ if [[ $MODE == full ]]; then
   xcodebuild build "${XB[@]}" -configuration Release -quiet
   echo "==> Real-HTTP integration check (884, gzip, redirects, large chunked playlist, connection test)"
   ./scripts/http-integration-check.sh | tail -1
+  echo "==> Launch probe (Debug, hidden)"
+  "$APP" --launch-probe | grep STREAMLY_LAUNCH_OK
+  echo "==> Headless playback check (real VLCKit: play → seek → pause holds → resume)"
+  ./scripts/playback-check.sh 3 | tail -1
+  echo "==> Release signing/launch: ./scripts/release-check.sh (needs an Apple Development team)"
   echo "==> All non-interactive checks passed (UI tests and playback self-tests: ./scripts/verify.sh --ui)"
   exit 0
 fi

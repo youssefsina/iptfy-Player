@@ -98,6 +98,13 @@ Never force-push. If no remote is configured, report it instead of skipping the 
   `(playlistID, key)` with a kind (`LibraryItemKind`); episode keys are `e:<id>`.
 - One video view: the VOD player is an overlay; Live TV's `PlayerScreen` gets
   `showsSurface: false` while it's up. Never host the engine's view twice.
+- TV guide (docs/epg-playback.md): `Services/EPG` (`EPGLoader`, `XMLTVParser`, `EPGCache`) and
+  `GuideViewModel`. Sources come from the Keychain at request time (`PlaylistLibrary.epgURLs`);
+  the cache holds programmes only (no URLs). Show only provider data: never invent schedules.
+  Xtream `get_short_epg` is on demand and rate-limited (15 min per channel).
+- Playback recovery lives in `PlayerViewModel` (`ReconnectPolicy`): bounded, only after a
+  stream played, always through `engine.play` (one connection). Settings reach the player
+  through `PlayerViewModel.preferences`, read at each start.
 - Artwork goes through `ArtworkLoader` (validated http(s) URLs, hashed cache names, no
   cookies/credentials, no logging of image URLs).
 - Single-key shortcuts live in `PlayerKeyboardController` and must not fire while typing.
@@ -121,6 +128,16 @@ Never force-push. If no remote is configured, report it instead of skipping the 
   real provider data in screenshots.
 - New files dropped into `Streamly/`, `StreamlyTests/`, `StreamlyUITests/` are picked up
   automatically (synchronized groups); no need to edit project.pbxproj for sources.
+
+## Release signing
+- Release builds use Hardened Runtime; library validation rejects the embedded VLCKit when the
+  app is ad-hoc signed (no team ID). Sign with the owner's Apple Development team: put
+  `TEAM_ID=…` in `Config/Signing.local` (git-ignored) and run `scripts/release-check.sh`.
+  Never "fix" this by disabling library validation or Hardened Runtime.
+- `--launch-probe` starts hidden with an isolated store, prints `STREAMLY_LAUNCH_OK` and quits.
+- Ad-hoc Debug builds change their code signature on every build, so reading existing Keychain
+  items can show a macOS access prompt. Don't run real-provider checks from a rebuilt ad-hoc app
+  while the owner is using the Mac; prefer the signed build.
 
 ## Commands
 ```bash
@@ -172,5 +189,8 @@ xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platf
   when `isPlaying` is true.
 - libVLC often reports an unreachable stream as `stopped`/`ended`, not `error`; the engine
   treats a media that stops on its own before ever playing as `.failed`.
+- libVLC keeps reporting `buffering` after a pause (cache refill): the engine keeps a requested
+  pause as `.paused` until `resume()`. Check engine changes with `scripts/playback-check.sh`
+  (headless VLCKit, dummy outputs; part of `verify.sh --full`).
 - Late `stopped` notifications from the previous media arrive after `play(url:)`; the engine
   ignores them until the new media reports its first state (`awaitingNewMedia`).

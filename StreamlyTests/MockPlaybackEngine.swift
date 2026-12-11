@@ -10,6 +10,8 @@ final class MockPlaybackEngine: PlaybackEngine {
     var isMuted = false
     var rate: Float = 1
     var aspect: VideoAspect = .automatic
+    var networkCachingMilliseconds = 1500
+    private(set) var cachingPerPlay: [Int] = []
     var onChange: (@MainActor () -> Void)?
     let videoView = NSView()
 
@@ -29,6 +31,7 @@ final class MockPlaybackEngine: PlaybackEngine {
         // Mirrors the real engine: tear down before opening the next stream.
         openStreams = 0
         playedURLs.append(url)
+        cachingPerPlay.append(networkCachingMilliseconds)
         startPositions.append(startAt)
         diagnostics = PlaybackDiagnostics()
         if let startAt { diagnostics.positionSeconds = startAt }
@@ -55,6 +58,9 @@ final class MockPlaybackEngine: PlaybackEngine {
     func emit(_ newState: PlaybackState) { state = newState; onChange?() }
 
     func emit(tracks newTracks: MediaTracks) { tracks = newTracks; onChange?() }
+
+    /// Simulates decoding progress (live streams have no duration).
+    func emit(decodedFrames: Int) { diagnostics.decodedVideoFrames = decodedFrames; onChange?() }
 
     /// Simulates on-demand media reporting its timing.
     func emit(position: Double, duration: Double, seekable: Bool = true) {
