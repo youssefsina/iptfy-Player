@@ -80,7 +80,9 @@ struct VODPlayerView: View {
         if let message = controller.errorMessage ?? player.failureMessage {
             messageCard(symbol: "exclamationmark.triangle", title: "Playback Failed", message: message) {
                 Button("Back") { controller.close() }
+                    .buttonStyle(SecondaryButtonStyle(onMedia: true))
                 Button("Retry") { player.retry() }
+                    .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("vod.retry")
             }
@@ -88,35 +90,37 @@ struct VODPlayerView: View {
             messageCard(symbol: "checkmark.circle", title: "Finished",
                         message: controller.item?.kind == .episode ? "That was the last available episode." : "You've reached the end.") {
                 Button("Back") { controller.close() }
+                    .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("vod.finishedBack")
                 Button("Watch Again") {
                     if let item = controller.item { controller.play(item, from: nil) }
                 }
+                .buttonStyle(SecondaryButtonStyle(onMedia: true))
             }
         } else if player.isLoading {
-            VStack(spacing: 10) {
+            VStack(spacing: AppSpacing.sm) {
                 ProgressView().controlSize(.large).tint(.white)
                 Text(player.state == .opening ? "Opening…" : "Buffering…")
-                    .font(.callout)
+                    .font(AppTypography.secondary.weight(.medium))
                     .foregroundStyle(.white.opacity(0.85))
             }
-            .padding(22)
-            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+            .padding(AppSpacing.lg)
+            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: AppRadius.dialog, style: .continuous))
             .accessibilityIdentifier("vod.loading")
         }
     }
 
     private func messageCard<Actions: View>(symbol: String, title: String, message: String, @ViewBuilder actions: () -> Actions) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(.yellow)
-            Text(title).font(.headline)
-            Text(message).font(.callout).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.8)).frame(maxWidth: 420)
-            HStack { actions() }.padding(.top, 4)
+        VStack(spacing: AppSpacing.sm) {
+            Image(systemName: symbol).font(.system(size: 30)).foregroundStyle(AppColors.warning).accessibilityHidden(true)
+            Text(title).font(AppTypography.panelTitle)
+            Text(message).font(AppTypography.body).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.8)).frame(maxWidth: 420)
+            HStack(spacing: AppSpacing.xs) { actions() }.padding(.top, AppSpacing.xxs)
         }
         .foregroundStyle(.white)
-        .padding(26)
-        .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+        .padding(AppSpacing.xl)
+        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: AppRadius.dialog, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("vod.message")
     }
@@ -134,11 +138,11 @@ struct VODPlayerView: View {
             .accessibilityIdentifier("vod.back")
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.item?.title ?? "")
-                    .font(.title3.weight(.semibold))
+                    .font(AppTypography.playerTitle)
                     .lineLimit(1)
                     .accessibilityIdentifier("vod.title")
                 if let subtitle = controller.item?.subtitle {
-                    Text(subtitle).font(.callout).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    Text(subtitle).font(AppTypography.secondary).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 }
             }
             Spacer()
@@ -355,23 +359,24 @@ struct VODPlayerView: View {
                 ArtworkImage(url: ArtworkURL.validated(next.episode.imageURL) ?? controller.item?.artworkURL, maxPointSize: 200,
                              placeholderSymbol: "play.rectangle")
                     .frame(width: 144, height: 81)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Up Next").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-                    Text("\(next.code) — \(next.episode.title)").font(.headline).lineLimit(2)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
+                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                    Text("UP NEXT").font(AppTypography.badge).tracking(0.8).foregroundStyle(.white.opacity(0.7))
+                    Text("\(next.code) — \(next.episode.title)").font(AppTypography.bodyEmphasized).lineLimit(2)
                     if let countdown = controller.countdown {
                         Text("Playing in \(countdown) s")
-                            .font(.callout.monospacedDigit())
+                            .font(AppTypography.secondary.monospacedDigit())
                             .foregroundStyle(.white.opacity(0.85))
                             .accessibilityIdentifier("vod.countdown")
                     }
                     HStack {
                         Button(controller.countdown == nil ? "Play" : "Play Now") { controller.playNextEpisode() }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(PrimaryButtonStyle())
                             .keyboardShortcut(.defaultAction)
                             .accessibilityIdentifier("vod.playNext")
                         if controller.countdown != nil {
                             Button("Cancel") { controller.cancelCountdown() }
+                                .buttonStyle(SecondaryButtonStyle(onMedia: true))
                                 .accessibilityIdentifier("vod.cancelCountdown")
                         }
                     }
@@ -379,8 +384,8 @@ struct VODPlayerView: View {
                 .frame(width: 260, alignment: .leading)
             }
             .foregroundStyle(.white)
-            .padding(14)
-            .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+            .padding(AppSpacing.md)
+            .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: AppRadius.panel, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("vod.upNext")
         }
@@ -391,8 +396,8 @@ struct VODPlayerView: View {
 struct OverlayButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.callout.weight(.semibold))
-            .padding(.horizontal, 12)
+            .font(AppTypography.button)
+            .padding(.horizontal, AppSpacing.sm)
             .padding(.vertical, 7)
             .background(.black.opacity(configuration.isPressed ? 0.6 : 0.4), in: Capsule())
             .contentShape(Capsule())

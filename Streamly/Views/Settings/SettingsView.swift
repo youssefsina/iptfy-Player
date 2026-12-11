@@ -1,27 +1,76 @@
 import SwiftUI
 
-/// Preferences: General, Playback, Storage, About. Shown in the Settings
-/// window (⌘,) and inline from the sidebar. No account details or
-/// credentials appear here.
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case general, playback, appearance, storage, about
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .playback: "Playback"
+        case .appearance: "Appearance"
+        case .storage: "Storage"
+        case .about: "About"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .playback: "play.rectangle"
+        case .appearance: "paintbrush"
+        case .storage: "internaldrive"
+        case .about: "info.circle"
+        }
+    }
+}
+
+/// Preferences: General, Playback, Appearance, Storage, About. Shown in the
+/// Settings window (⌘,) as toolbar tabs and inline from the sidebar with a
+/// segmented control. No account details or credentials appear here.
 struct SettingsView: View {
     let model: AppModel
     var isInline = false
+    @SceneStorage("settings.tab") private var inlineTab: SettingsTab = .general
 
     var body: some View {
-        TabView {
-            GeneralSettingsView(settings: model.settings)
-                .tabItem { Label("General", systemImage: "gearshape") }
-            PlaybackSettingsView(model: model, settings: model.settings)
-                .tabItem { Label("Playback", systemImage: "play.rectangle") }
-            StorageSettingsView(model: model, settings: model.settings)
-                .tabItem { Label("Storage", systemImage: "internaldrive") }
-            AboutSettingsView()
-                .tabItem { Label("About", systemImage: "info.circle") }
+        Group {
+            if isInline {
+                VStack(spacing: 0) {
+                    Picker("Settings", selection: $inlineTab) {
+                        ForEach(SettingsTab.allCases) { tab in
+                            Text(tab.title).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .padding(.top, AppSpacing.lg)
+                    .padding(.bottom, AppSpacing.xs)
+                    .accessibilityIdentifier("settings.tabs")
+                    page(inlineTab)
+                        .frame(maxWidth: AppSpacing.readableWidth)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(AppColors.background)
+            } else {
+                TabView {
+                    ForEach(SettingsTab.allCases) { tab in
+                        page(tab).tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    }
+                }
+            }
         }
-        .padding(isInline ? 24 : 0)
-        .frame(maxWidth: isInline ? 720 : nil, maxHeight: .infinity, alignment: .top)
-        .frame(maxWidth: .infinity)
         .accessibilityIdentifier("settings")
+    }
+
+    @ViewBuilder
+    private func page(_ tab: SettingsTab) -> some View {
+        switch tab {
+        case .general: GeneralSettingsView(settings: model.settings)
+        case .playback: PlaybackSettingsView(model: model, settings: model.settings)
+        case .appearance: AppearanceSettingsView(settings: model.settings)
+        case .storage: StorageSettingsView(model: model, settings: model.settings)
+        case .about: AboutSettingsView()
+        }
     }
 }
 
@@ -30,17 +79,48 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Picker("Appearance", selection: $settings.appearance) {
-                ForEach(AppearancePreference.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("settings.appearance")
             Picker("Open at Launch", selection: $settings.startupScreen) {
                 ForEach(StartupScreen.allCases) { Text($0.title).tag($0) }
             }
             .accessibilityIdentifier("settings.startup")
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+struct AppearanceSettingsView: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Appearance", selection: $settings.appearance) {
+                    ForEach(AppearancePreference.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.appearance")
+            }
+            Section {
+                Picker("Poster Size", selection: $settings.posterSize) {
+                    ForEach(PosterSize.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.posterSize")
+            } footer: {
+                Text("Size of posters in the Movies, Series, Favorites and Search grids and on Home.")
+                    .font(AppTypography.metadata).foregroundStyle(AppColors.textSecondary)
+            }
+            Section {
+                Toggle("Reduce motion", isOn: $settings.reduceMotion)
+                    .accessibilityIdentifier("settings.reduceMotion")
+            } footer: {
+                Text("Turns off hover zoom and screen transitions. Streamly also follows Reduce Motion in System Settings › Accessibility › Display.")
+                    .font(AppTypography.metadata).foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }
 
@@ -105,6 +185,7 @@ struct PlaybackSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .onChange(of: settings.defaultVolume) { _, volume in model.player.volume = volume }
     }
 }
@@ -147,6 +228,7 @@ struct StorageSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .task {
             cacheBytes = await ArtworkLoader.shared.diskUsage()
             storeBytes = Self.storeSize(model.environment.modelContainer.configurations.first?.url)
@@ -175,17 +257,30 @@ struct AboutSettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Version", value: version).accessibilityIdentifier("settings.version")
-                LabeledContent("Build", value: build)
-                LabeledContent("VLCKit", value: "3.7.3 (libVLC \(VLCPlaybackEngine.libraryVersion))")
+                HStack(spacing: AppSpacing.md) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Streamly").font(AppTypography.panelTitle)
+                        Text("Version \(version) (\(build))").font(AppTypography.secondary).foregroundStyle(AppColors.textSecondary)
+                            .accessibilityIdentifier("settings.version")
+                        Text("A native IPTV player for macOS").font(AppTypography.secondary).foregroundStyle(AppColors.textSecondary)
+                    }
+                }
+                .padding(.vertical, AppSpacing.xxs)
+                LabeledContent("Playback Engine", value: "VLCKit 3.7.3 (libVLC \(VLCPlaybackEngine.libraryVersion))")
+                    .accessibilityIdentifier("settings.engineVersion")
             }
             Section("Acknowledgments") {
                 Text("Playback is powered by VLCKit and libVLC from VideoLAN, used under the GNU Lesser General Public License v2.1 or later.")
                 Link("VideoLAN — VLCKit", destination: URL(string: "https://code.videolan.org/videolan/VLCKit")!)
                 Text("Streamly doesn't provide any channels, movies or series. It plays content from playlists and accounts you add.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColors.textSecondary)
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }

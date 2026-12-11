@@ -1,49 +1,89 @@
 import SwiftUI
 
+/// Filter + sort + count bar shared by the library screens.
+struct LibraryFilterBar<Trailing: View>: View {
+    @Binding var filter: FavoritesFilter
+    @Binding var sort: LibrarySort
+    let filters: [FavoritesFilter]
+    let count: String
+    let identifier: String
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: AppSpacing.sm) {
+            if filters.count > 2 {
+                Picker("Show", selection: $filter) {
+                    ForEach(filters) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .labelsHidden()
+                .accessibilityIdentifier("\(identifier).filter")
+            }
+            Text(count)
+                .font(AppTypography.secondary)
+                .foregroundStyle(AppColors.textSecondary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .accessibilityIdentifier("\(identifier).count")
+            Spacer(minLength: AppSpacing.xs)
+            Picker("Sort", selection: $sort) {
+                ForEach(LibrarySort.allCases) { Text($0.title).tag($0) }
+            }
+            .fixedSize()
+            .labelsHidden()
+            .help("Sort order")
+            .accessibilityLabel("Sort order")
+            .accessibilityIdentifier("\(identifier).sort")
+            trailing
+        }
+        .padding(.horizontal, AppSpacing.page)
+        .padding(.vertical, AppSpacing.sm)
+    }
+}
+
+extension LibraryFilterBar where Trailing == EmptyView {
+    init(filter: Binding<FavoritesFilter>, sort: Binding<LibrarySort>, filters: [FavoritesFilter], count: String, identifier: String) {
+        self.init(filter: filter, sort: sort, filters: filters, count: count, identifier: identifier) { EmptyView() }
+    }
+}
+
 /// Unfinished movies and episodes, most recent first.
 struct ContinueWatchingView: View {
     let model: AppModel
+    @State private var filter: FavoritesFilter = .all
+    @State private var sort: LibrarySort = .recent
 
     var body: some View {
-        let entries = model.library.continueWatching
-        Group {
-            if entries.isEmpty {
-                ContentUnavailableView("Nothing to Continue", systemImage: "play.circle",
-                                       description: Text("Movies and episodes you stop partway through appear here."))
+        let all = model.library.continueWatching
+        let entries = LibraryListing.progress(all, filter: filter, sort: sort)
+        VStack(spacing: 0) {
+            if !all.isEmpty {
+                LibraryFilterBar(filter: $filter, sort: $sort,
+                                 filters: LibraryListing.availableFilters(for: all.map(\.kind), allowsLive: false),
+                                 count: entries.count == 1 ? "1 title" : "\(entries.count) titles", identifier: "continueWatching")
+            }
+            if all.isEmpty {
+                EmptyStateView(symbol: "play.circle", title: "Nothing to Continue",
+                               message: "Movies and episodes you stop partway through appear here.")
+            } else if entries.isEmpty {
+                EmptyStateView(symbol: "line.3.horizontal.decrease.circle", title: "Nothing Here",
+                               message: "No \(filter.title.lowercased()) to continue.")
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 320), spacing: 18, alignment: .top)],
-                              alignment: .leading, spacing: 22) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 320), spacing: AppSpacing.lg, alignment: .top)],
+                              alignment: .leading, spacing: AppSpacing.xl) {
                         ForEach(entries) { entry in
                             ContinueWatchingCard(model: model, entry: entry, width: 260)
                         }
                     }
-                    .padding(Theme.contentPadding)
+                    .padding(.horizontal, AppSpacing.page)
+                    .padding(.vertical, AppSpacing.md)
                 }
             }
         }
+        .background(AppColors.background)
         .accessibilityIdentifier("continueWatching")
-    }
-}
-
-enum FavoritesFilter: String, CaseIterable, Identifiable {
-    case all, live, movies, series
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .all: "All"
-        case .live: "Live TV"
-        case .movies: "Movies"
-        case .series: "Series"
-        }
-    }
-    func includes(_ kind: LibraryItemKind) -> Bool {
-        switch self {
-        case .all: true
-        case .live: kind == .channel
-        case .movies: kind == .movie
-        case .series: kind == .series || kind == .episode
-        }
     }
 }
 
@@ -51,32 +91,20 @@ enum FavoritesFilter: String, CaseIterable, Identifiable {
 struct FavoritesView: View {
     let model: AppModel
     @State private var filter: FavoritesFilter = .all
+    @State private var sort: LibrarySort = .recent
 
     var body: some View {
-        let entries = model.library.favoriteItems.filter { filter.includes($0.kind) }
+        let all = model.library.favoriteItems
+        let entries = LibraryListing.entries(all, filter: filter, sort: sort)
         VStack(spacing: 0) {
-            HStack {
-                Picker("Show", selection: $filter) {
-                    ForEach(FavoritesFilter.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-                .labelsHidden()
-                .accessibilityIdentifier("favorites.filter")
-                Spacer()
-                Text("\(entries.count) favorites").foregroundStyle(.secondary).monospacedDigit()
-            }
-            .padding(.horizontal, Theme.contentPadding)
-            .padding(.vertical, 12)
-            Divider()
+            LibraryFilterBar(filter: $filter, sort: $sort, filters: FavoritesFilter.allCases,
+                             count: entries.count == 1 ? "1 favorite" : "\(entries.count) favorites", identifier: "favorites")
             if entries.isEmpty {
-                ContentUnavailableView("No Favorites", systemImage: "star",
-                                       description: Text("Add channels, movies and series to your favorites with the star button."))
-                    .frame(maxHeight: .infinity)
+                EmptyStateView(symbol: "star", title: all.isEmpty ? "No Favorites" : "No \(filter.title) Favorites",
+                               message: "Add channels, movies and series to your favorites with the star button.")
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.posterMinWidth, maximum: Theme.posterMaxWidth), spacing: Theme.spacing, alignment: .top)],
-                              alignment: .leading, spacing: 22) {
+                    LazyVGrid(columns: PosterGrid.adaptive(size: model.settings.posterSize), alignment: .leading, spacing: AppSpacing.xl) {
                         ForEach(entries) { entry in
                             Button { model.open(entry) } label: {
                                 if entry.kind == .channel {
@@ -91,10 +119,12 @@ struct FavoritesView: View {
                             .accessibilityIdentifier("favorites.item")
                         }
                     }
-                    .padding(Theme.contentPadding)
+                    .padding(.horizontal, AppSpacing.page)
+                    .padding(.vertical, AppSpacing.md)
                 }
             }
         }
+        .background(AppColors.background)
         .accessibilityIdentifier("favorites")
     }
 }
@@ -105,17 +135,25 @@ struct ChannelPosterCard: View {
     let available: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs + 2) {
             ZStack {
-                RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous).fill(.quaternary.opacity(0.6))
+                RoundedRectangle(cornerRadius: AppRadius.poster, style: .continuous).fill(AppColors.surface)
+                RoundedRectangle(cornerRadius: AppRadius.poster, style: .continuous).strokeBorder(AppColors.border.opacity(0.6), lineWidth: 0.5)
                 ChannelLogoView(url: entry.artworkURL, name: entry.title, size: 72)
             }
-            .aspectRatio(Theme.posterAspect, contentMode: .fit)
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: "star.fill").foregroundStyle(.yellow).padding(8)
+            .aspectRatio(AppLayout.posterAspect, contentMode: .fit)
+            .overlay(alignment: .topLeading) {
+                Text("LIVE").font(AppTypography.badge).foregroundStyle(.white)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(AppColors.live, in: RoundedRectangle(cornerRadius: AppRadius.badge))
+                    .padding(AppSpacing.xs)
             }
-            Text(entry.title).font(.callout.weight(.medium)).lineLimit(2)
-            Text(available ? (entry.subtitle ?? "Live TV") : "Not in your playlists").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "star.fill").foregroundStyle(AppColors.favorite).padding(AppSpacing.xs).accessibilityLabel("Favorite")
+            }
+            Text(entry.title).font(AppTypography.mediaTitle).foregroundStyle(AppColors.textPrimary).lineLimit(2)
+            Text(available ? (entry.subtitle ?? "Live TV") : "Not in your playlists").font(AppTypography.metadata)
+                .foregroundStyle(AppColors.textSecondary).lineLimit(1)
         }
         .opacity(available ? 1 : 0.6)
         .contentShape(Rectangle())
@@ -126,24 +164,24 @@ struct ChannelPosterCard: View {
 struct RecentlyWatchedView: View {
     let model: AppModel
     @State private var confirmClear = false
+    @State private var filter: FavoritesFilter = .all
+    @State private var sort: LibrarySort = .recent
 
     var body: some View {
-        let entries = model.library.historyItems
+        let all = model.library.historyItems
+        let entries = LibraryListing.entries(all, filter: filter, sort: sort)
         VStack(spacing: 0) {
-            HStack {
-                Text("\(entries.count) items").foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
+            LibraryFilterBar(filter: $filter, sort: $sort, filters: FavoritesFilter.allCases,
+                             count: entries.count == 1 ? "1 item" : "\(entries.count) items", identifier: "recents") {
                 Button("Clear History…", role: .destructive) { confirmClear = true }
-                    .disabled(entries.isEmpty)
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(all.isEmpty)
                     .accessibilityIdentifier("recents.clear")
             }
-            .padding(.horizontal, Theme.contentPadding)
-            .padding(.vertical, 12)
-            Divider()
             if entries.isEmpty {
-                ContentUnavailableView("Nothing Watched Yet", systemImage: "clock",
-                                       description: Text("Channels, movies and episodes you play appear here."))
-                    .frame(maxHeight: .infinity)
+                EmptyStateView(symbol: "clock", title: all.isEmpty ? "Nothing Watched Yet" : "Nothing Here",
+                               message: all.isEmpty ? "Channels, movies and episodes you play appear here."
+                                                    : "No \(filter.title.lowercased()) in your history.")
             } else {
                 List {
                     ForEach(entries) { entry in
@@ -152,6 +190,7 @@ struct RecentlyWatchedView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 .accessibilityIdentifier("recents.list")
             }
         }
@@ -161,6 +200,7 @@ struct RecentlyWatchedView: View {
         } message: {
             Text("Recently watched channels, movies and episodes will be removed. Favorites and resume positions are kept.")
         }
+        .background(AppColors.background)
         .accessibilityIdentifier("recents")
     }
 }
@@ -182,25 +222,28 @@ struct HistoryRow: View {
             }
             .frame(width: 48)
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).lineLimit(1)
+                Text(entry.title).font(AppTypography.bodyEmphasized).foregroundStyle(AppColors.textPrimary).lineLimit(1)
                 Text([kindName, entry.subtitle].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(AppTypography.metadata).foregroundStyle(AppColors.textSecondary).lineLimit(1)
             }
             Spacer()
             Text(entry.date.formatted(.relative(presentation: .named)))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(AppTypography.metadata).foregroundStyle(AppColors.textTertiary).lineLimit(1)
             if let progress = resumable {
                 Button("Resume") { model.resume(progress) }
+                    .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("recents.resume")
             } else {
                 Button(entry.kind == .channel ? "Play" : "Open") { model.open(entry) }
+                    .buttonStyle(SecondaryButtonStyle())
             }
             Button { model.library.removeHistoryEntry(entry.ref) } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)
                 .help("Remove from History")
                 .accessibilityIdentifier("recents.remove")
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, AppSpacing.xxs)
+        .listRowSeparator(.hidden)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recents.row")
     }

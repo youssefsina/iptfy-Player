@@ -151,8 +151,22 @@ final class HomeViewModel {
     private(set) var recentlyAddedSeries: [CatalogItem] = []
     private(set) var loadedSignature = ""
     @ObservationIgnored private(set) var lastLoadDuration: Duration?
+    /// The hero item: only from the user's own library, only when the
+    /// provider supplies a backdrop. nil = no hero.
+    private(set) var featured: FeaturedItem?
+    @ObservationIgnored private var featuredKey = ""
 
     static let shelfLimit = 24
+
+    struct FeaturedItem: Equatable {
+        enum Reason: Equatable { case continueWatching, recentlyAdded }
+        let item: CatalogItem
+        let backdropURL: URL
+        let reason: Reason
+        /// Set when resuming (movie or episode in progress).
+        let progress: ProgressEntry?
+        let plot: String?
+    }
 
     init(library: PlaylistLibrary) { self.library = library }
 
@@ -176,6 +190,44 @@ final class HomeViewModel {
         recentlyAddedSeries = await recentlyAdded(.series)
         loadedSignature = signature
         lastLoadDuration = clock.now - started
+    }
+
+    /// Inputs of the hero: the library, the first Continue Watching entry.
+    var featuredSignature: String { signature + "|" + (continueWatching.first?.id ?? "") }
+
+    /// Picks the hero: the most recent unfinished movie/episode, else the
+    /// newest series or movie. Uses at most one on-demand details request
+    /// (cached) to find a movie backdrop.
+    func loadFeatured() async {
+        let key = featuredSignature
+        guard key != featuredKey else { return }
+        featuredKey = key
+        var candidates: [(CatalogItem, FeaturedItem.Reason, ProgressEntry?)] = []
+        if let entry = continueWatching.first {
+            let lookup = entry.kind == .episode ? entry.seriesKey : entry.key
+            if let lookup, let item = await library.catalogItem(playlistID: entry.playlistID, key: lookup) {
+                candidates.append((item, .continueWatching, entry))
+            }
+        }
+        candidates += recentlyAddedSeries.prefix(3).map { ($0, .recentlyAdded, nil) }
+        candidates += recentlyAddedMovies.prefix(2).map { ($0, .recentlyAdded, nil) }
+        var detailRequests = 0
+        for (item, reason, progress) in candidates {
+            var backdrop = item.backdropURL
+            var plot = item.plot
+            if backdrop == nil, item.kind == .movie, detailRequests < 1 {
+                detailRequests += 1
+                if let info = try? await library.movieInfo(item) {
+                    backdrop = ArtworkURL.validated(info.backdropURL)
+                    plot = plot ?? info.plot
+                }
+            }
+            if let backdrop {
+                featured = FeaturedItem(item: item, backdropURL: backdrop, reason: reason, progress: progress, plot: plot)
+                return
+            }
+        }
+        featured = nil
     }
 
     private func recentlyAdded(_ kind: ContentKind) async -> [CatalogItem] {

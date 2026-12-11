@@ -22,10 +22,8 @@ struct PlaylistEditorSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(viewModel.title)
-                .font(.title2.weight(.semibold))
-                .padding([.horizontal, .top], 20)
-                .padding(.bottom, 12)
+            SheetHeader(symbol: "list.bullet.rectangle", title: viewModel.title,
+                        subtitle: "An M3U playlist from your provider, by link or file.")
 
             if let job = viewModel.visibleJob {
                 ImportStatusView(job: job, viewModel: viewModel)

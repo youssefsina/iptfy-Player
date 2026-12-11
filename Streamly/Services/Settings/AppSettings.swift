@@ -35,6 +35,35 @@ enum StartupScreen: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Poster grid density (Movies, Series, Favorites).
+enum PosterSize: String, CaseIterable, Identifiable, Sendable {
+    case small, medium, large
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .small: "Small"
+        case .medium: "Medium"
+        case .large: "Large"
+        }
+    }
+    /// Minimum poster width in the adaptive grid (pt).
+    var minimumWidth: CGFloat {
+        switch self {
+        case .small: 124
+        case .medium: 150
+        case .large: 184
+        }
+    }
+    /// Poster width on Home shelves (pt).
+    var shelfWidth: CGFloat {
+        switch self {
+        case .small: 124
+        case .medium: 144
+        case .large: 172
+        }
+    }
+}
+
 /// What the Play button does when a saved position exists.
 enum ResumePreference: String, CaseIterable, Identifiable, Sendable {
     /// Show both Resume and Play from Beginning (the Play button resumes).
@@ -69,6 +98,12 @@ final class AppSettings {
     /// Seconds skipped by ←/→ and the skip buttons.
     var skipInterval: Int { didSet { set(skipInterval, "skipInterval") } }
     var artworkCacheLimitMB: Int { didSet { set(artworkCacheLimitMB, "artworkCacheLimitMB") } }
+    var posterSize: PosterSize { didSet { set(posterSize.rawValue, "posterSize") } }
+    /// Removes decorative motion even when the system setting is off.
+    var reduceMotion: Bool { didSet { set(reduceMotion, "reduceMotion") } }
+    /// Live TV columns hidden by the user (restored at launch).
+    var liveCategoriesHidden: Bool { didSet { set(liveCategoriesHidden, "liveCategoriesHidden") } }
+    var liveChannelsHidden: Bool { didSet { set(liveChannelsHidden, "liveChannelsHidden") } }
     /// Last sidebar section (for `StartupScreen.lastUsed`).
     var lastSection: String? { didSet { defaults.set(lastSection, forKey: "lastSection") } }
 
@@ -89,6 +124,10 @@ final class AppSettings {
         let cache = defaults.object(forKey: "artworkCacheLimitMB") as? Int ?? 300
         artworkCacheLimitMB = ArtworkCacheConfiguration.diskLimitChoicesMB.contains(cache) ? cache : 300
         lastSection = defaults.string(forKey: "lastSection")
+        posterSize = PosterSize(rawValue: defaults.string(forKey: "posterSize") ?? "") ?? .medium
+        reduceMotion = defaults.object(forKey: "reduceMotion") as? Bool ?? false
+        liveCategoriesHidden = defaults.object(forKey: "liveCategoriesHidden") as? Bool ?? false
+        liveChannelsHidden = defaults.object(forKey: "liveChannelsHidden") as? Bool ?? false
     }
 
     private func set(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }

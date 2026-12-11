@@ -11,60 +11,32 @@ struct PlaylistsScreen: View {
     private var library: PlaylistLibrary { model.library }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Playlists").font(.title3.weight(.semibold))
-                Spacer()
-                Menu {
-                    Button("Xtream Codes Login…") { model.xtreamLoginRequest = XtreamLoginRequest() }
-                        .accessibilityIdentifier("playlists.add.xtream")
-                    Button("M3U URL or File…") { model.editorRequest = EditorRequest(mode: .add) }
-                        .accessibilityIdentifier("playlists.add.m3u")
-                } label: {
-                    Label("Add", systemImage: "plus")
-                }
-                .fixedSize()
-                .help("Add an Xtream Codes account (⇧⌘N) or an M3U playlist (⌘N)")
-                .accessibilityIdentifier("playlists.add")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            Divider()
-
+        Group {
             if library.playlists.isEmpty {
                 OnboardingView(model: model)
             } else {
-                List(selection: $selection) {
-                    ForEach(library.playlists) { playlist in
-                        PlaylistRow(
-                            playlist: playlist,
-                            job: library.job(for: playlist.id),
-                            onToggleEnabled: { enabled in Task { await library.setEnabled(playlist.id, enabled) } }
-                        )
-                        .tag(playlist.id)
-                        .contextMenu { menu(for: playlist) }
-                        .accessibilityIdentifier("playlist.row")
+                GeometryReader { proxy in
+                    if proxy.size.width >= 820 {
+                        HStack(spacing: 0) {
+                            playlistList
+                                .frame(width: min(460, max(340, proxy.size.width * 0.42)))
+                            Divider()
+                            detailPanel
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            playlistList
+                            if selectedXtream != nil {
+                                Divider()
+                                detailPanel.frame(maxHeight: proxy.size.height * 0.55)
+                            }
+                        }
                     }
-                }
-                .listStyle(.inset)
-                .accessibilityIdentifier("playlists.list")
-
-                if let selected = selectedXtream {
-                    Divider()
-                    ScrollView {
-                        XtreamAccountDetailsView(
-                            playlist: selected,
-                            job: library.job(for: selected.id),
-                            onEdit: { model.xtreamLoginRequest = XtreamLoginRequest(playlistID: selected.id) },
-                            onReconnect: { await library.reconnect(selected.id) },
-                            onRefresh: { library.refresh(selected.id) }
-                        )
-                        .id(selected.id)
-                    }
-                    .frame(maxHeight: 540)
                 }
             }
         }
+        .background(AppColors.background)
         .sheet(item: $connectionTest) { test in
             ConnectionTestSheet(viewModel: test)
         }
@@ -81,6 +53,50 @@ struct PlaylistsScreen: View {
             Text(playlist.kind == .xtream
                  ? "Its \(playlist.channelCount.formatted()) channels, movie and series catalog, favorites, history and the saved login will be removed. Other playlists aren't affected."
                  : "Its \(playlist.channelCount.formatted()) channels, favorites and history will be removed. Other playlists aren't affected.")
+        }
+    }
+
+    private var playlistList: some View {
+        List(selection: $selection) {
+            ForEach(library.playlists) { playlist in
+                PlaylistRow(
+                    playlist: playlist,
+                    job: library.job(for: playlist.id),
+                    isSelected: selection == playlist.id,
+                    onToggleEnabled: { enabled in Task { await library.setEnabled(playlist.id, enabled) } }
+                )
+                .tag(playlist.id)
+                .listRowSeparator(.hidden)
+                .contextMenu { menu(for: playlist) }
+                .accessibilityIdentifier("playlist.row")
+            }
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("playlists.list")
+    }
+
+    @ViewBuilder
+    private var detailPanel: some View {
+        if let selected = selectedXtream {
+            ScrollView {
+                XtreamAccountDetailsView(
+                    playlist: selected,
+                    job: library.job(for: selected.id),
+                    onEdit: { model.xtreamLoginRequest = XtreamLoginRequest(playlistID: selected.id) },
+                    onReconnect: { await library.reconnect(selected.id) },
+                    onRefresh: { library.refresh(selected.id) }
+                )
+                .frame(maxWidth: AppSpacing.readableWidth, alignment: .leading)
+                .id(selected.id)
+            }
+        } else if let selection, let playlist = library.playlist(selection) {
+            PlaylistSummaryPanel(playlist: playlist, job: library.job(for: playlist.id),
+                                 onEdit: { model.editorRequest = EditorRequest(mode: .edit(playlist.id)) },
+                                 onRefresh: { library.refresh(playlist.id) })
+        } else {
+            EmptyStateView(symbol: "sidebar.right", title: "Select a Playlist",
+                           message: "Choose a playlist to see its details. Right-click a playlist for more actions.")
         }
     }
 
@@ -124,21 +140,23 @@ struct PlaylistsScreen: View {
 struct PlaylistRow: View {
     let playlist: PlaylistInfo
     let job: ImportJob?
+    var isSelected = false
     var onToggleEnabled: (Bool) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: AppSpacing.sm) {
             Image(systemName: playlist.kind.symbolName)
-                .font(.title3)
-                .foregroundStyle(playlist.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                .frame(width: 24)
-                .padding(.top, 2)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(playlist.isEnabled ? AppColors.accent : AppColors.textTertiary)
+                .frame(width: 34, height: 34)
+                .background(AppColors.accent.opacity(playlist.isEnabled ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(playlist.name)
-                        .font(.headline)
+                        .font(AppTypography.bodyEmphasized)
                         .lineLimit(1)
-                        .foregroundStyle(playlist.isEnabled ? .primary : .secondary)
+                        .foregroundStyle(playlist.isEnabled ? AppColors.textPrimary : AppColors.textSecondary)
                     KindBadge(kind: playlist.kind)
                     if playlist.account?.isExpired == true {
                         Text("Expired")
@@ -148,8 +166,8 @@ struct PlaylistRow: View {
                     }
                 }
                 Text(playlist.sourceHint.isEmpty ? playlist.kind.displayName : "\(playlist.kind.displayName) · \(playlist.sourceHint)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(AppTypography.metadata)
+                    .foregroundStyle(AppColors.textSecondary)
                     .lineLimit(1)
                 statusLine
             }
@@ -161,7 +179,13 @@ struct PlaylistRow: View {
                 .help(playlist.isEnabled ? "Disable: hide its channels without deleting them" : "Enable")
                 .accessibilityIdentifier("playlist.enabled")
         }
-        .padding(.vertical, 4)
+        .padding(AppSpacing.sm)
+        .background(AppColors.surface, in: RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
+                .strokeBorder(isSelected ? AppColors.accent : AppColors.border.opacity(0.6), lineWidth: isSelected ? 1.5 : 0.5)
+        }
+        .padding(.vertical, 2)
     }
 
     private var xtreamCounts: String {
@@ -233,5 +257,57 @@ struct KindBadge: View {
             .background(RoundedRectangle(cornerRadius: 4).strokeBorder(kind == .xtream ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary)))
             .accessibilityLabel(kind.displayName)
             .accessibilityIdentifier("playlist.kind")
+    }
+}
+
+/// Details of a non-Xtream playlist (counts and status; never its URL,
+/// which may carry credentials).
+struct PlaylistSummaryPanel: View {
+    let playlist: PlaylistInfo
+    let job: ImportJob?
+    var onEdit: () -> Void
+    var onRefresh: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.xs) {
+                    Image(systemName: playlist.kind.symbolName).foregroundStyle(AppColors.accent)
+                    Text(playlist.name).font(AppTypography.panelTitle).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    KindBadge(kind: playlist.kind)
+                }
+                Grid(alignment: .leading, horizontalSpacing: AppSpacing.md, verticalSpacing: 6) {
+                    row("Type", playlist.kind.displayName)
+                    if !playlist.sourceHint.isEmpty { row("Source", playlist.sourceHint) }
+                    row("Channels", playlist.channelCount.formatted())
+                    row("Groups", playlist.groupCount.formatted())
+                    if playlist.movieCount > 0 { row("Movies", playlist.movieCount.formatted()) }
+                    row("Status", playlist.isEnabled ? "Enabled" : "Disabled")
+                    row("Last updated", playlist.lastRefreshedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Not imported yet")
+                }
+                .font(AppTypography.body)
+                if playlist.status == .failed, let message = playlist.lastErrorMessage {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(AppTypography.secondary).foregroundStyle(AppColors.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: AppSpacing.xs) {
+                    Button("Edit…", action: onEdit).buttonStyle(SecondaryButtonStyle())
+                    Button("Refresh", action: onRefresh).buttonStyle(SecondaryButtonStyle())
+                        .disabled(job?.isRunning == true)
+                }
+                .padding(.top, AppSpacing.xxs)
+            }
+            .padding(AppSpacing.lg)
+            .frame(maxWidth: AppSpacing.readableWidth, alignment: .leading)
+        }
+        .accessibilityIdentifier("playlist.summary")
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(AppColors.textSecondary).gridColumnAlignment(.trailing)
+            Text(value).foregroundStyle(AppColors.textPrimary).lineLimit(2).textSelection(.enabled)
+        }
     }
 }

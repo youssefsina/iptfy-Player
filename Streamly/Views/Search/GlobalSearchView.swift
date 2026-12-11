@@ -9,31 +9,15 @@ struct GlobalSearchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.title3)
-                TextField("Search channels, movies, series and categories", text: $search.query)
-                    .textFieldStyle(.plain)
-                    .font(.title3)
-                    .focused($focused)
-                    .onSubmit { openFirst() }
-                    .accessibilityIdentifier("search.field")
-                if search.isSearching { ProgressView().controlSize(.small) }
-                if !search.query.isEmpty {
-                    Button { search.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain)
-                        .keyboardShortcut(.cancelAction)
-                        .help("Clear search (Esc)")
-                        .accessibilityIdentifier("search.clear")
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal, Theme.contentPadding)
-            .padding(.vertical, 14)
-            Divider()
+            SearchField(prompt: "Search channels, movies, series and categories", text: $search.query, focus: $focused,
+                        identifier: "search.field", clearIdentifier: "search.clear", onSubmit: openFirst,
+                        large: true, isBusy: search.isSearching, onClear: { search.clear() })
+                .frame(maxWidth: AppSpacing.readableWidth)
+                .padding(.horizontal, AppSpacing.page)
+                .padding(.vertical, AppSpacing.md)
             results
         }
+        .background(AppColors.background)
         // Focus after the section switch has settled: setting it in the
         // same update as the navigation change is ignored.
         .task(id: model.navigation.searchFocusRequest) {
@@ -45,31 +29,28 @@ struct GlobalSearchView: View {
     @ViewBuilder
     private var results: some View {
         if !search.hasQuery {
-            ContentUnavailableView("Search Your Library", systemImage: "magnifyingglass",
-                                   description: Text("Find live channels, movies, series and categories across all your playlists. Arabic, French and English titles match with or without accents."))
+            EmptyStateView(symbol: "magnifyingglass", title: "Search Your Library",
+                           message: "Find live channels, movies, series and categories across all your playlists. Arabic, French and English titles match with or without accents.")
         } else if search.isEmpty && !search.isSearching {
-            ContentUnavailableView.search(text: search.query)
+            EmptyStateView(symbol: "magnifyingglass", title: "No Results for “\(search.query)”",
+                           message: "Check the spelling or try a shorter search.")
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: AppSpacing.xxl) {
                     if !search.channels.isEmpty {
                         group("Live Channels", key: "channels", count: search.channels.count) {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 360), spacing: 10)], alignment: .leading, spacing: 8) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 340), spacing: AppSpacing.xs)], alignment: .leading, spacing: AppSpacing.xs) {
                                 ForEach(search.channels.prefix(search.limit("channels"))) { channel in
                                     Button { model.playChannel(channel) } label: {
-                                        HStack(spacing: 10) {
+                                        ResultRow {
                                             ChannelLogoView(url: channel.logoURL, name: channel.name, size: 34)
-                                            VStack(alignment: .leading, spacing: 1) {
-                                                Text(channel.name).lineLimit(1)
-                                                if !channel.groupName.isEmpty {
-                                                    Text(channel.groupName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                                }
-                                            }
-                                            Spacer(minLength: 0)
+                                        } title: {
+                                            channel.name
+                                        } subtitle: {
+                                            channel.groupName.isEmpty ? "Live TV" : channel.groupName
+                                        } trailing: {
+                                            EmptyView()
                                         }
-                                        .padding(8)
-                                        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("search.channel")
@@ -81,21 +62,18 @@ struct GlobalSearchView: View {
                     posterGroup("Series", key: "series", items: search.series)
                     if !search.categories.isEmpty {
                         group("Categories", key: "categories", count: search.categories.count) {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 10)], alignment: .leading, spacing: 8) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: AppSpacing.xs)], alignment: .leading, spacing: AppSpacing.xs) {
                                 ForEach(search.categories.prefix(search.limit("categories"))) { hit in
                                     Button { model.open(hit) } label: {
-                                        HStack {
-                                            Image(systemName: symbol(for: hit)).foregroundStyle(.tint).frame(width: 20)
-                                            VStack(alignment: .leading, spacing: 1) {
-                                                Text(hit.name).lineLimit(1)
-                                                Text("\(kindName(hit)) · \(hit.playlistName)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                            }
-                                            Spacer(minLength: 0)
-                                            Text(hit.count, format: .number).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                        ResultRow {
+                                            Image(systemName: symbol(for: hit)).foregroundStyle(AppColors.accent).frame(width: 34)
+                                        } title: {
+                                            hit.name
+                                        } subtitle: {
+                                            "\(kindName(hit)) · \(hit.playlistName)"
+                                        } trailing: {
+                                            Text(hit.count, format: .number).font(AppTypography.metadata).foregroundStyle(AppColors.textTertiary).monospacedDigit()
                                         }
-                                        .padding(8)
-                                        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("search.category")
@@ -104,7 +82,8 @@ struct GlobalSearchView: View {
                         }
                     }
                 }
-                .padding(Theme.contentPadding)
+                .padding(.horizontal, AppSpacing.page)
+                .padding(.vertical, AppSpacing.sm)
             }
             .accessibilityIdentifier("search.results")
         }
@@ -114,8 +93,7 @@ struct GlobalSearchView: View {
     private func posterGroup(_ title: String, key: String, items: [CatalogItem]) -> some View {
         if !items.isEmpty {
             group(title, key: key, count: items.count) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.posterMinWidth, maximum: Theme.posterMaxWidth), spacing: Theme.spacing, alignment: .top)],
-                          alignment: .leading, spacing: 18) {
+                LazyVGrid(columns: PosterGrid.adaptive(size: model.settings.posterSize), alignment: .leading, spacing: AppSpacing.xl) {
                     ForEach(items.prefix(search.limit(key))) { item in
                         Button { model.open(item) } label: {
                             PosterCard(title: item.title, artworkURL: item.artworkURL, subtitle: item.year.map(String.init),
@@ -132,16 +110,12 @@ struct GlobalSearchView: View {
     }
 
     private func group<Content: View>(_ title: String, key: String, count: Int, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.title3.weight(.semibold))
-                Text(count, format: .number).foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
-            }
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            SectionHeader(title: title, count: count)
             content()
             if count > search.limit(key) {
                 Button("Show More") { search.showMore(key) }
-                    .buttonStyle(.link)
+                    .buttonStyle(SecondaryButtonStyle())
                     .accessibilityIdentifier("search.more.\(key)")
             }
         }
@@ -167,5 +141,31 @@ struct GlobalSearchView: View {
         case .live: "Live TV"
         case .content(let kind, _): kind == .movie ? "Movies" : "Series"
         }
+    }
+}
+
+/// Compact search result row with hover feedback.
+private struct ResultRow<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: Leading
+    var title: () -> String
+    var subtitle: () -> String
+    @ViewBuilder var trailing: Trailing
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: AppSpacing.sm) {
+            leading
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title()).font(AppTypography.bodyEmphasized).foregroundStyle(AppColors.textPrimary).lineLimit(1)
+                Text(subtitle()).font(AppTypography.metadata).foregroundStyle(AppColors.textSecondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            trailing
+        }
+        .padding(AppSpacing.xs)
+        .background(hovering ? AppColors.elevated : AppColors.surface, in: RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous).strokeBorder(AppColors.border.opacity(0.5), lineWidth: 0.5) }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
     }
 }

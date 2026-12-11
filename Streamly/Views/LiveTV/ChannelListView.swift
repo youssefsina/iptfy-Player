@@ -11,52 +11,33 @@ struct ChannelListView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             list
         }
+        .background(AppColors.background)
         .onChange(of: searchFocused) { _, focused in liveTV.isSearchFocused = focused }
         .onChange(of: focusRequest) { _, _ in searchFocused = true }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
             HStack(alignment: .firstTextBaseline) {
                 Text(liveTV.sectionTitle)
-                    .font(.title3.weight(.semibold))
+                    .font(AppTypography.panelTitle)
                     .lineLimit(1)
                 Spacer()
                 Text(liveTV.visibleChannels.count, format: .number)
-                    .font(.callout)
+                    .font(AppTypography.metadata)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColors.textTertiary)
                     .accessibilityIdentifier("channels.count")
             }
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search channels, numbers, categories", text: $liveTV.searchText)
-                    .textFieldStyle(.plain)
-                    .focused($searchFocused)
-                    .onSubmit {
-                        if let first = liveTV.visibleChannels.first { liveTV.play(first) }
-                    }
-                    .accessibilityIdentifier("channels.search")
-                if !liveTV.searchText.isEmpty {
-                    Button {
-                        liveTV.searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Clear search")
-                    .accessibilityIdentifier("channels.clearSearch")
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            SearchField(prompt: "Search channels, numbers, categories", text: $liveTV.searchText, focus: $searchFocused,
+                        identifier: "channels.search", clearIdentifier: "channels.clearSearch",
+                        onSubmit: { if let first = liveTV.visibleChannels.first { liveTV.play(first) } })
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, AppSpacing.sm)
+        .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.xs)
     }
 
     @ViewBuilder
@@ -75,9 +56,11 @@ struct ChannelListView: View {
                         onToggleFavorite: { liveTV.toggleFavorite(channel) }
                     )
                     .tag(channel.id)
+                    .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
             .accessibilityIdentifier("channels.list")
             .contextMenu(forSelectionType: ChannelSummary.ID.self) { ids in
                 if let channel = channel(for: ids.first) {
@@ -165,6 +148,7 @@ struct ChannelListView: View {
 }
 
 struct ChannelRow: View {
+    @Environment(\.streamlyReduceMotion) private var reduceMotion
     let channel: ChannelSummary
     let isFavorite: Bool
     let isCurrent: Bool
@@ -195,7 +179,7 @@ struct ChannelRow: View {
             if isCurrent {
                 Image(systemName: "speaker.wave.2.fill")
                     .foregroundStyle(.tint)
-                    .symbolEffect(.variableColor.iterative, options: .repeating)
+                    .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
                     .help("Now playing")
                     .accessibilityLabel("Now playing")
             }

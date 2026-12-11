@@ -8,15 +8,20 @@ struct HomeView: View {
     @Bindable var home: HomeViewModel
 
     private var library: PlaylistLibrary { model.library }
+    private var posterWidth: CGFloat { model.settings.posterSize.shelfWidth }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                header
+            VStack(alignment: .leading, spacing: AppSpacing.xxl) {
+                if let featured = home.featured {
+                    HomeHero(model: model, featured: featured)
+                } else {
+                    header
+                }
 
                 if !home.continueWatching.isEmpty {
                     Shelf(title: "Continue Watching", count: home.continueWatching.count,
-                          action: home.continueWatching.count > 6 ? ("Show All", { model.navigation.go(.continueWatching) }) : nil) {
+                          action: home.continueWatching.count > 4 ? ("See All", { model.navigation.go(.continueWatching) }) : nil) {
                         ForEach(home.continueWatching) { entry in
                             ContinueWatchingCard(model: model, entry: entry)
                         }
@@ -24,22 +29,32 @@ struct HomeView: View {
                     .accessibilityIdentifier("home.continueWatching")
                 }
 
-                if !home.favoriteChannels.isEmpty || !home.recentChannels.isEmpty {
-                    Shelf(title: "Live TV", action: ("Open Live TV", { model.navigation.go(.liveTV) })) {
+                if !liveShortcuts.isEmpty {
+                    Shelf(title: "Live TV", action: ("Open Live TV", { model.navigation.go(.liveTV) }), spacing: AppSpacing.sm) {
                         ForEach(liveShortcuts) { channel in
                             Button { model.playChannel(channel) } label: {
-                                LandscapeCard(title: channel.name, subtitle: channel.groupName.isEmpty ? nil : channel.groupName,
-                                              artworkURL: channel.logoURL, caption: library.isFavorite(channel.ref) ? "★ Favorite" : nil,
-                                              placeholderSymbol: "dot.radiowaves.left.and.right", width: 200, artworkMode: .fit)
+                                ChannelTile(channel: channel, isPlaying: model.liveTV.isCurrent(channel))
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Play") { model.playChannel(channel) }
+                                Button(library.isFavorite(channel.ref) ? "Remove from Favorites" : "Add to Favorites") {
+                                    library.toggleFavorite(channel)
+                                }
+                            }
                         }
                     }
                     .accessibilityIdentifier("home.liveTV")
                 }
 
+                catalogShelf("Recently Added Movies", items: home.recentlyAddedMovies, id: "home.recentMovies", section: .movies)
+                catalogShelf("Recently Added Series", items: home.recentlyAddedSeries, id: "home.recentSeries", section: .series)
+
+                posterShelf("Favorite Movies", entries: home.favoriteMovies, id: "home.favoriteMovies")
+                posterShelf("Favorite Series", entries: home.favoriteSeries, id: "home.favoriteSeries")
+
                 if !home.recentlyWatched.isEmpty {
-                    Shelf(title: "Recently Watched", action: ("Show All", { model.navigation.go(.recents) })) {
+                    Shelf(title: "Recently Watched", action: ("See All", { model.navigation.go(.recents) })) {
                         ForEach(home.recentlyWatched) { entry in
                             Button { model.open(entry) } label: {
                                 LibraryEntryCard(entry: entry, library: library)
@@ -51,18 +66,17 @@ struct HomeView: View {
                     .accessibilityIdentifier("home.recentlyWatched")
                 }
 
-                posterShelf("Favorite Movies", entries: home.favoriteMovies, id: "home.favoriteMovies")
-                posterShelf("Favorite Series", entries: home.favoriteSeries, id: "home.favoriteSeries")
-
-                catalogShelf("Recently Added Movies", items: home.recentlyAddedMovies, id: "home.recentMovies")
-                catalogShelf("Recently Added Series", items: home.recentlyAddedSeries, id: "home.recentSeries")
-
                 playlistsSection
             }
-            .padding(.vertical, Theme.contentPadding)
+            .padding(.bottom, AppSpacing.xxl)
+            .padding(.top, home.featured == nil ? AppSpacing.xl : 0)
+            .frame(maxWidth: AppSpacing.maxContentWidth)
         }
+        .scrollContentBackground(.hidden)
+        .background(AppColors.background)
         .accessibilityIdentifier("home")
         .task(id: home.signature) { await home.load() }
+        .task(id: home.featuredSignature + "|\(home.recentlyAddedSeries.count)|\(home.recentlyAddedMovies.count)") { await home.loadFeatured() }
     }
 
     private var liveShortcuts: [ChannelSummary] {
@@ -71,11 +85,11 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(greeting).font(.largeTitle.weight(.bold))
-            Text(summary).font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            Text(greeting).font(AppTypography.pageTitle).foregroundStyle(AppColors.textPrimary)
+            Text(summary).font(AppTypography.body).foregroundStyle(AppColors.textSecondary)
         }
-        .padding(.horizontal, Theme.contentPadding)
+        .padding(.horizontal, AppSpacing.page)
     }
 
     private var greeting: String {
@@ -99,11 +113,11 @@ struct HomeView: View {
     @ViewBuilder
     private func posterShelf(_ title: String, entries: [LibraryEntry], id: String) -> some View {
         if !entries.isEmpty {
-            Shelf(title: title, count: entries.count, action: ("Show All", { model.navigation.go(.favorites) })) {
+            Shelf(title: title, count: entries.count, action: ("See All", { model.navigation.go(.favorites) })) {
                 ForEach(entries) { entry in
                     Button { model.open(entry) } label: {
                         PosterCard(title: entry.title, artworkURL: entry.artworkURL, subtitle: entry.subtitle, isFavorite: true,
-                                   placeholderSymbol: entry.kind == .series ? "tv" : "film", width: Theme.shelfPosterWidth)
+                                   placeholderSymbol: entry.kind == .series ? "tv" : "film", width: posterWidth)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { LibraryEntryMenu(model: model, entry: entry, isHistory: false) }
@@ -114,14 +128,14 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func catalogShelf(_ title: String, items: [CatalogItem], id: String) -> some View {
+    private func catalogShelf(_ title: String, items: [CatalogItem], id: String, section: AppSection) -> some View {
         if !items.isEmpty {
-            Shelf(title: title) {
+            Shelf(title: title, action: ("See All", { model.navigation.go(section) })) {
                 ForEach(items) { item in
                     Button { model.open(item) } label: {
                         PosterCard(title: item.title, artworkURL: item.artworkURL, subtitle: item.year.map(String.init),
                                    rating: item.rating, isFavorite: library.isFavorite(item.ref),
-                                   placeholderSymbol: item.kind == .series ? "tv" : "film", width: Theme.shelfPosterWidth)
+                                   placeholderSymbol: item.kind == .series ? "tv" : "film", width: posterWidth)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { CatalogItemMenu(model: model, item: item) }
@@ -132,21 +146,134 @@ struct HomeView: View {
     }
 
     private var playlistsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Your Playlists").font(.title3.weight(.semibold))
-                Spacer()
-                Button("Manage") { model.navigation.go(.playlists) }.buttonStyle(.link)
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 400), spacing: 12)], alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            SectionHeader(title: "Your Playlists", action: ("Manage", { model.navigation.go(.playlists) }))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 380), spacing: AppSpacing.sm)], alignment: .leading,
+                      spacing: AppSpacing.sm) {
                 ForEach(library.playlists) { playlist in
-                    PlaylistSummaryCard(playlist: playlist, job: library.job(for: playlist.id))
-                        .onTapGesture { model.navigation.go(.playlists) }
+                    Button { model.navigation.go(.playlists) } label: {
+                        PlaylistSummaryCard(playlist: playlist, job: library.job(for: playlist.id))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.horizontal, Theme.contentPadding)
+        .padding(.horizontal, AppSpacing.page)
         .accessibilityIdentifier("home.playlists")
+    }
+}
+
+/// Cinematic header: backdrop, title, metadata, synopsis, Resume/Play and
+/// Details. Only for items from the user's library with a provider backdrop.
+struct HomeHero: View {
+    let model: AppModel
+    let featured: HomeViewModel.FeaturedItem
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var item: CatalogItem { featured.item }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottomLeading) {
+                ArtworkImage(url: featured.backdropURL, maxPointSize: max(proxy.size.width, 800), placeholderSymbol: "film")
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+                    .accessibilityHidden(true)
+                // Readability: dark from the bottom-left whatever the backdrop.
+                LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .bottom, endPoint: .center)
+                // Blend into the page only below the text, so the text always
+                // sits on dark artwork (light appearance included).
+                LinearGradient(stops: [.init(color: AppColors.background, location: 0),
+                                       .init(color: AppColors.background.opacity(0), location: 0.14)],
+                               startPoint: .bottom, endPoint: .top)
+                content
+                    .environment(\.colorScheme, .dark)
+                    .padding(.horizontal, AppSpacing.page + AppSpacing.xs)
+                    .padding(.bottom, AppSpacing.huge + AppSpacing.xs)
+                    .frame(maxWidth: 620, alignment: .leading)
+            }
+        }
+        .frame(height: 440)
+        .clipped()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home.hero")
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text(featured.reason == .continueWatching ? "CONTINUE WATCHING" : (item.kind == .series ? "NEW SERIES" : "NEW MOVIE"))
+                .font(AppTypography.badge)
+                .tracking(1.2)
+                .foregroundStyle(.white.opacity(0.75))
+            Text(item.title)
+                .font(AppTypography.hero)
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            if !metadata.isEmpty {
+                Text(metadata.joined(separator: "  ·  "))
+                    .font(AppTypography.secondary.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            if let plot = featured.plot, !plot.isEmpty {
+                Text(plot)
+                    .font(AppTypography.body)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(2)
+                    .frame(maxWidth: 520, alignment: .leading)
+            }
+            if let progress = featured.progress {
+                HStack(spacing: AppSpacing.xs) {
+                    WatchProgressBar(fraction: progress.fraction ?? 0).frame(width: 140)
+                    if let remaining = progress.remaining {
+                        Text("\(Theme.duration(remaining)) left").font(AppTypography.metadata).foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+            }
+            HStack(spacing: AppSpacing.xs) {
+                Button(action: play) {
+                    Label(playTitle, systemImage: "play.fill")
+                }
+                .buttonStyle(PrimaryButtonStyle(large: true))
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("home.hero.play")
+                Button { model.open(item) } label: {
+                    Label("Details", systemImage: "info.circle")
+                }
+                .buttonStyle(SecondaryButtonStyle(large: true, onMedia: true))
+                .accessibilityIdentifier("home.hero.details")
+            }
+            .padding(.top, AppSpacing.xxs)
+        }
+    }
+
+    private var metadata: [String] {
+        var parts: [String] = []
+        if let progress = featured.progress, progress.kind == .episode, let subtitle = progress.subtitle,
+           case let code = subtitle.components(separatedBy: " · ").dropFirst().joined(separator: " · "), !code.isEmpty {
+            parts.append("\(code) · \(progress.title)")
+        }
+        if let year = item.year { parts.append(String(year)) }
+        if let genre = item.genre, !genre.isEmpty { parts.append(genre) }
+        if let rating = item.rating, rating > 0 { parts.append("★ \(Theme.rating(rating))") }
+        return parts
+    }
+
+    private var playTitle: String {
+        if featured.progress != nil { return "Resume" }
+        return item.kind == .series ? "Start Watching" : "Play"
+    }
+
+    private func play() {
+        if let progress = featured.progress {
+            model.resume(progress)
+        } else if item.kind == .movie {
+            model.play(.movie(item), resume: nil)
+        } else {
+            model.open(item)
+        }
     }
 }
 
@@ -162,7 +289,8 @@ struct ContinueWatchingCard: View {
                           subtitle: entry.kind == .episode ? episodeLine : remainingText,
                           artworkURL: entry.artworkURL, progress: entry.fraction,
                           caption: entry.kind == .episode ? remainingText : nil,
-                          placeholderSymbol: entry.kind == .episode ? "tv" : "film", width: width)
+                          placeholderSymbol: entry.kind == .episode ? "tv" : "film", width: width,
+                          artworkIsPoster: entry.kind == .movie)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("continueWatching.item")
@@ -193,7 +321,8 @@ struct LibraryEntryCard: View {
     var body: some View {
         LandscapeCard(title: entry.title, subtitle: subtitle, artworkURL: entry.artworkURL,
                       caption: kindCaption, placeholderSymbol: symbol, width: 220,
-                      artworkMode: entry.kind == .channel ? .fit : .fill)
+                      artworkMode: entry.kind == .channel ? .fit : .fill,
+                      artworkIsPoster: entry.kind == .movie || entry.kind == .series)
     }
 
     private var subtitle: String? {
@@ -289,8 +418,9 @@ struct PlaylistSummaryCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .padding(AppSpacing.sm)
+        .background(AppColors.surface, in: RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous).strokeBorder(AppColors.border.opacity(0.6), lineWidth: 0.5) }
         .contentShape(Rectangle())
     }
 

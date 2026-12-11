@@ -22,13 +22,14 @@ struct PlayerScreen: View {
             .onTapGesture(count: 2) { if viewModel.canControl { onToggleFullscreen() } }
             .accessibilityIdentifier("player.surface")
 
+            Divider()
             PlayerControlsView(
                 viewModel: viewModel, liveTV: liveTV,
                 isFullscreen: isFullscreen, onToggleFullscreen: onToggleFullscreen
             )
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.bar)
+            .padding(.horizontal, AppSpacing.sm)
+            .frame(height: 54)
+            .background(AppColors.surface)
         }
     }
 
@@ -58,16 +59,16 @@ struct PlayerScreen: View {
                     .accessibilityIdentifier("player.retry")
             }
         } else if viewModel.isLoading {
-            VStack(spacing: 10) {
+            VStack(spacing: AppSpacing.sm) {
                 ProgressView()
                     .controlSize(.large)
                     .tint(.white)
                 Text(viewModel.state == .opening ? "Connecting…" : "Buffering…")
-                    .font(.callout)
+                    .font(AppTypography.secondary.weight(.medium))
                     .foregroundStyle(.white.opacity(0.85))
             }
-            .padding(20)
-            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+            .padding(AppSpacing.lg)
+            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: AppRadius.dialog, style: .continuous))
             .transition(.opacity)
             .accessibilityIdentifier("player.loading")
         }
@@ -81,21 +82,22 @@ private struct PlayerMessageView<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: AppSpacing.sm) {
             Image(systemName: systemImage)
-                .font(.system(size: 34))
-                .foregroundStyle(.yellow)
-            Text(title).font(.headline)
+                .font(.system(size: 30))
+                .foregroundStyle(AppColors.warning)
+                .accessibilityHidden(true)
+            Text(title).font(AppTypography.panelTitle)
             Text(message)
-                .font(.callout)
+                .font(AppTypography.body)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white.opacity(0.8))
                 .frame(maxWidth: 380)
             actions
         }
         .foregroundStyle(.white)
-        .padding(24)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+        .padding(AppSpacing.xl)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: AppRadius.dialog, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.error")
     }
@@ -106,87 +108,111 @@ struct PlayerControlsView: View {
     var liveTV: LiveTVViewModel?
     var isFullscreen = false
     var onToggleFullscreen: () -> Void = {}
+    @State private var showsDiagnostics = false
 
     private var canSwitchChannels: Bool { !(liveTV?.library.catalog.channels.isEmpty ?? true) }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Button { liveTV?.playPrevious() } label: {
-                Image(systemName: "backward.end.fill").frame(width: 18)
+        HStack(spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.xxs) {
+                transport("backward.end.fill", help: "Previous channel (⌘↑)", id: "player.previous") { liveTV?.playPrevious() }
+                    .disabled(!canSwitchChannels)
+                Button {
+                    viewModel.togglePlayPause()
+                } label: {
+                    Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                // Space is handled by PlayerKeyboardController (never while typing).
+                .disabled(!viewModel.canControl)
+                .help(viewModel.isPlaying ? "Pause (Space)" : "Play (Space)")
+                .accessibilityLabel(viewModel.isPlaying ? "Pause" : "Play")
+                .accessibilityIdentifier("player.playPause")
+                transport("forward.end.fill", help: "Next channel (⌘↓)", id: "player.next") { liveTV?.playNext() }
+                    .disabled(!canSwitchChannels)
+                transport("stop.fill", help: "Stop (⌘.)", id: "player.stop") { viewModel.stop() }
+                    .disabled(!viewModel.canControl)
             }
-            .disabled(!canSwitchChannels)
-            .help("Previous channel (⌘↑)")
-            .accessibilityIdentifier("player.previous")
-
-            Button {
-                viewModel.togglePlayPause()
-            } label: {
-                Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
-                    .frame(width: 20)
-            }
-            // Space is handled by PlayerKeyboardController (never while typing).
-            .disabled(!viewModel.canControl)
-            .help(viewModel.isPlaying ? "Pause (Space)" : "Play (Space)")
-            .accessibilityIdentifier("player.playPause")
-
-            Button {
-                viewModel.stop()
-            } label: {
-                Image(systemName: "stop.fill").frame(width: 20)
-            }
-            .disabled(!viewModel.canControl)
-            .help("Stop (⌘.)")
-            .accessibilityIdentifier("player.stop")
-
-            Button { liveTV?.playNext() } label: {
-                Image(systemName: "forward.end.fill").frame(width: 18)
-            }
-            .disabled(!canSwitchChannels)
-            .help("Next channel (⌘↓)")
-            .accessibilityIdentifier("player.next")
 
             nowPlaying
+                .layoutPriority(1)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppSpacing.xxs)
 
             if let channel = liveTV?.currentChannel, let liveTV {
                 Button { liveTV.toggleFavorite(channel) } label: {
                     Image(systemName: liveTV.isFavorite(channel) ? "star.fill" : "star")
-                        .foregroundStyle(liveTV.isFavorite(channel) ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(liveTV.isFavorite(channel) ? AnyShapeStyle(AppColors.favorite) : AnyShapeStyle(AppColors.textSecondary))
+                        .frame(width: 26, height: 26)
                 }
                 .help(liveTV.isFavorite(channel) ? "Remove from Favorites (⌘D)" : "Add to Favorites (⌘D)")
+                .accessibilityLabel(liveTV.isFavorite(channel) ? "Remove from favorites" : "Add to favorites")
                 .accessibilityIdentifier("player.favorite")
             }
 
             trackMenus
 
-            if viewModel.diagnostics.videoSize.width > 0 {
-                Text("\(Int(viewModel.diagnostics.videoSize.width))×\(Int(viewModel.diagnostics.videoSize.height))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .help("Video resolution")
+            if viewModel.canControl {
+                Button { showsDiagnostics.toggle() } label: {
+                    Image(systemName: "info.circle").frame(width: 26, height: 26)
+                }
+                .help("Stream information")
+                .accessibilityLabel("Stream information")
+                .accessibilityIdentifier("player.diagnostics")
+                .popover(isPresented: $showsDiagnostics, arrowEdge: .top) {
+                    PlaybackDiagnosticsView(viewModel: viewModel)
+                }
             }
 
-            Button { viewModel.toggleMute() } label: {
-                Image(systemName: volumeSymbol).frame(width: 22)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AppSpacing.xxs) { muteButton; volumeSlider }
+                muteButton
             }
-            .help(viewModel.isMuted ? "Unmute (⌃⌘M)" : "Mute (⌃⌘M)")
-            .accessibilityIdentifier("player.mute")
-
-            Slider(value: $viewModel.volume, in: 0...100)
-                .frame(width: 100)
-                .help("Volume")
-                .accessibilityIdentifier("player.volume")
 
             Button(action: onToggleFullscreen) {
                 Image(systemName: isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .frame(width: 26, height: 26)
             }
             .disabled(!viewModel.canControl && !isFullscreen)
             .help(isFullscreen ? "Exit full screen (Esc)" : "Full screen (⇧⌘F)")
+            .accessibilityLabel(isFullscreen ? "Exit full screen" : "Full screen")
             .accessibilityIdentifier("player.fullscreen")
         }
         .buttonStyle(.borderless)
+        .foregroundStyle(AppColors.textPrimary)
         .controlSize(.regular)
+    }
+
+    private func transport(_ symbol: String, help: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .help(help)
+        .accessibilityLabel(help.components(separatedBy: " (").first ?? help)
+        .accessibilityIdentifier(id)
+    }
+
+    private var muteButton: some View {
+        Button { viewModel.toggleMute() } label: {
+            Image(systemName: volumeSymbol).frame(width: 26, height: 26)
+        }
+        .help(viewModel.isMuted ? "Unmute (⌃⌘M)" : "Mute (⌃⌘M)")
+        .accessibilityLabel(viewModel.isMuted ? "Unmute" : "Mute")
+        .accessibilityIdentifier("player.mute")
+    }
+
+    private var volumeSlider: some View {
+        Slider(value: $viewModel.volume, in: 0...100)
+            .frame(width: 90)
+            .controlSize(.small)
+            .help("Volume")
+            .accessibilityLabel("Volume")
+            .accessibilityIdentifier("player.volume")
     }
 
     private var volumeSymbol: String {
@@ -197,22 +223,31 @@ struct PlayerControlsView: View {
     }
 
     private var nowPlaying: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: AppSpacing.xs) {
             if let item = viewModel.nowPlaying, liveTV?.currentChannel != nil {
-                ChannelLogoView(url: item.logoURL, name: item.title, size: 26)
+                ChannelLogoView(url: item.logoURL, name: item.title, size: 30)
             }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(viewModel.nowPlaying?.title ?? "Streamly")
-                    .font(.callout.weight(.medium))
+                    .font(AppTypography.bodyEmphasized)
                     .lineLimit(1)
-                Text(viewModel.statusText)
-                    .font(.caption)
-                    .foregroundStyle(viewModel.failureMessage == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
-                    .lineLimit(1)
-                    .accessibilityIdentifier("player.status")
+                HStack(spacing: 5) {
+                    if liveTV?.currentChannel != nil, viewModel.isPlaying {
+                        Text("LIVE")
+                            .font(AppTypography.badge)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(AppColors.live, in: RoundedRectangle(cornerRadius: 3))
+                    }
+                    Text(viewModel.statusText)
+                        .font(AppTypography.metadata)
+                        .foregroundStyle(viewModel.failureMessage == nil ? AnyShapeStyle(AppColors.textSecondary) : AnyShapeStyle(AppColors.danger))
+                        .lineLimit(1)
+                        .accessibilityIdentifier("player.status")
+                }
             }
         }
-        .frame(minWidth: 80, alignment: .leading)
+        .frame(minWidth: 60, alignment: .leading)
         .help([viewModel.nowPlaying?.title, viewModel.nowPlaying?.subtitle, viewModel.statusText].compactMap { $0 }.joined(separator: "\n"))
     }
 
@@ -233,6 +268,7 @@ struct PlayerControlsView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Audio track")
+            .accessibilityLabel("Audio track")
             .accessibilityIdentifier("player.audioTracks")
         }
         if !viewModel.tracks.subtitles.isEmpty {
@@ -250,7 +286,44 @@ struct PlayerControlsView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Subtitles")
+            .accessibilityLabel("Subtitles")
             .accessibilityIdentifier("player.subtitles")
+        }
+    }
+}
+
+/// Optional technical panel (stream information). Numbers only: never the
+/// stream URL, which may carry credentials.
+struct PlaybackDiagnosticsView: View {
+    let viewModel: PlayerViewModel
+
+    var body: some View {
+        let d = viewModel.diagnostics
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("Stream Information").font(AppTypography.bodyEmphasized)
+            Grid(alignment: .leading, horizontalSpacing: AppSpacing.md, verticalSpacing: 4) {
+                row("Status", viewModel.statusText)
+                if d.videoSize.width > 0 { row("Resolution", "\(Int(d.videoSize.width)) × \(Int(d.videoSize.height))") }
+                row("Audio tracks", "\(d.audioTrackCount)")
+                row("Decoded frames", d.decodedVideoFrames.formatted())
+                row("Displayed pictures", d.displayedPictures.formatted())
+                row("Audio buffers", d.playedAudioBuffers.formatted())
+                if d.durationSeconds > 0 {
+                    row("Position", "\(Theme.timecode(d.positionSeconds)) / \(Theme.timecode(d.durationSeconds))")
+                }
+                row("Seekable", d.isSeekable ? "Yes" : "No (live)")
+            }
+            .font(AppTypography.secondary)
+        }
+        .padding(AppSpacing.md)
+        .frame(minWidth: 240)
+        .accessibilityIdentifier("player.diagnosticsPanel")
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(AppColors.textSecondary)
+            Text(value).monospacedDigit().textSelection(.enabled)
         }
     }
 }

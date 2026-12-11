@@ -169,15 +169,15 @@ final class MoviesSeriesUITests: XCTestCase {
         XCTAssertTrue(containing(app, "Mock Pilot").waitForExistence(timeout: 10))
         XCTAssertTrue(containing(app, "Mock Second").exists)
         screenshot(app, "series-details")
-        let picker = element(app, "detail.seasonPicker")
-        XCTAssertTrue(picker.exists)
-        picker.click()
-        let seasonTwo = app.menuItems["Season 2"].exists ? app.menuItems["Season 2"] : app.buttons["Season 2"]
-        if seasonTwo.waitForExistence(timeout: 3) {
-            seasonTwo.click()
-            XCTAssertTrue(containing(app, "Mock Season Two").waitForExistence(timeout: 5))
-            XCTAssertFalse(containing(app, "Mock Pilot").exists)
-        }
+        XCTAssertTrue(element(app, "detail.seasonPicker").exists)
+        // Season chips: switching shows only that season's episodes.
+        let seasonTwo = app.buttons["Season 2"]
+        XCTAssertTrue(seasonTwo.waitForExistence(timeout: 5))
+        seasonTwo.click()
+        XCTAssertTrue(containing(app, "Mock Season Two").waitForExistence(timeout: 5))
+        XCTAssertFalse(containing(app, "Mock Pilot").exists)
+        app.buttons["Season 1"].click()
+        XCTAssertTrue(containing(app, "Mock Pilot").waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -202,8 +202,13 @@ final class MoviesSeriesUITests: XCTestCase {
         let app = launchSignedIn()
         app.openSection("sidebar.settings")
         XCTAssertTrue(element(app, "settings").waitForExistence(timeout: 5))
-        XCTAssertTrue(element(app, "settings.appearance").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "settings.startup").waitForExistence(timeout: 5))
         screenshot(app, "settings-general")
+        // The inline tabs are a visible segmented control.
+        app.radioButtons["Appearance"].click()
+        XCTAssertTrue(element(app, "settings.appearance").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "settings.posterSize").exists)
+        XCTAssertTrue(element(app, "settings.reduceMotion").exists)
         // Typing "f" and "m" in a search field must not toggle fullscreen or mute.
         app.openSection("sidebar.movies")
         let search = app.searchFields["movies.search"].exists ? app.searchFields["movies.search"] : app.textFields["movies.search"]

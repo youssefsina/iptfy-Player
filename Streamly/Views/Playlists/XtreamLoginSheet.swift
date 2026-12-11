@@ -10,15 +10,8 @@ struct XtreamLoginSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: PlaylistKind.xtream.symbolName)
-                    .font(.title2)
-                    .foregroundStyle(.tint)
-                Text(viewModel.title)
-                    .font(.title2.weight(.semibold))
-            }
-            .padding([.horizontal, .top], 20)
-            .padding(.bottom, 8)
+            SheetHeader(symbol: PlaylistKind.xtream.symbolName, title: viewModel.title,
+                        subtitle: "Use the details from your IPTV provider. The password is stored in the Keychain.")
 
             form
             status

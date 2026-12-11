@@ -13,18 +13,52 @@ struct CatalogBrowserView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            categoryColumn
-                .frame(width: 230)
-            Divider()
-            VStack(spacing: 0) {
-                header
+            if !categoriesHidden {
+                categoryColumn
+                    .frame(width: AppLayout.categoryColumnWidth.ideal)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
                 Divider()
+            }
+            VStack(spacing: 0) {
+                filterBar
                 content
             }
+            .background(AppColors.background)
         }
+        .animation(AppMotion.animation(AppMotion.standard, reduceMotion: reduceMotion), value: categoriesHidden)
+        .navigationSubtitle(countText)
+        .toolbar { toolbar }
         .task(id: browser.signature) { await browser.activate() }
         .task(id: library.progressRevision) { progress = library.progressSnapshot() }
         .onChange(of: model.navigation.searchFocusRequest) { _, _ in searchFocused = true }
+    }
+
+    @Environment(\.streamlyReduceMotion) private var reduceMotion
+    @SceneStorage("catalog.categoriesHidden") private var categoriesHidden = false
+
+    // MARK: Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button {
+                categoriesHidden.toggle()
+            } label: {
+                Label(categoriesHidden ? "Show Categories" : "Hide Categories", systemImage: "sidebar.squares.left")
+            }
+            .help(categoriesHidden ? "Show categories" : "Hide categories")
+            .accessibilityIdentifier("\(idPrefix).toggleCategories")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            PosterSizeMenu(settings: model.settings)
+            Button {
+                library.refreshAll()
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .help("Refresh all enabled playlists (⌘R)")
+            .disabled(library.playlists.isEmpty)
+        }
     }
 
     // MARK: Categories
@@ -32,7 +66,8 @@ struct CatalogBrowserView: View {
     private var categoryColumn: some View {
         List(selection: Binding(get: { browser.category.map(CategoryRow.category) ?? .all },
                                 set: { browser.category = $0.flatMap(\.selection) })) {
-            Label(browser.kind == .movie ? "All Movies" : "All Series", systemImage: browser.kind == .movie ? "film.stack" : "square.stack")
+            CountedRow(title: browser.kind == .movie ? "All Movies" : "All Series",
+                       symbol: browser.kind == .movie ? "film.stack" : "square.stack", count: libraryTotal)
                 .tag(CategoryRow?.some(.all))
                 .accessibilityIdentifier("\(idPrefix).allCategories")
             ForEach(browser.categoryPlaylists) { playlist in
@@ -40,83 +75,66 @@ struct CatalogBrowserView: View {
                 if !categories.isEmpty {
                     Section(browser.categoryPlaylists.count > 1 ? playlist.name : "Categories") {
                         ForEach(categories) { category in
-                            HStack {
-                                Text(category.name).lineLimit(1)
-                                Spacer(minLength: 4)
-                                if category.itemCount > 0 {
-                                    Text(category.itemCount, format: .number)
-                                        .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                                }
-                            }
-                            .help(category.name)
-                            .tag(CategoryRow?.some(.category(CategorySelection(playlistID: playlist.id, categoryID: category.categoryID))))
+                            CountedRow(title: category.name, symbol: nil, count: category.itemCount)
+                                .help(category.name)
+                                .tag(CategoryRow?.some(.category(CategorySelection(playlistID: playlist.id, categoryID: category.categoryID))))
                         }
                     }
                 }
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(AppColors.sidebar)
         .accessibilityIdentifier("\(idPrefix).categories")
     }
 
-    // MARK: Header
+    // MARK: Filter bar
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(browser.selectedCategoryName ?? browser.title)
-                    .font(.title2.weight(.semibold))
-                    .lineLimit(1)
-                Text(countText)
-                    .font(.callout)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("\(idPrefix).count")
-                Spacer()
-            }
-            HStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(browser.kind == .movie ? "Search movies" : "Search series", text: $browser.searchText)
-                        .textFieldStyle(.plain)
-                        .focused($searchFocused)
-                        .accessibilityIdentifier("\(idPrefix).search")
-                    if !browser.searchText.isEmpty {
-                        Button { browser.searchText = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Clear search")
-                        .accessibilityIdentifier("\(idPrefix).clearSearch")
+    private var filterBar: some View {
+        HStack(spacing: AppSpacing.sm) {
+            SearchField(prompt: browser.kind == .movie ? "Search movies" : "Search series", text: $browser.searchText,
+                        focus: $searchFocused, identifier: "\(idPrefix).search", clearIdentifier: "\(idPrefix).clearSearch")
+                .frame(maxWidth: 320)
+
+            Text(browser.selectedCategoryName.map { "\($0) · \(countText)" } ?? countText)
+                .font(AppTypography.secondary)
+                .monospacedDigit()
+                .foregroundStyle(AppColors.textSecondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("\(idPrefix).count")
+
+            Spacer(minLength: AppSpacing.xs)
+
+            if browser.playlists.count > 1 {
+                Picker("Playlist", selection: $browser.scope) {
+                    Text("All Playlists").tag(CatalogBrowserViewModel.PlaylistScope.all)
+                    ForEach(browser.playlists) { playlist in
+                        Text(playlist.name).tag(CatalogBrowserViewModel.PlaylistScope.playlist(playlist.id))
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                .frame(maxWidth: 360)
-
-                Spacer()
-
-                if browser.playlists.count > 1 {
-                    Picker("Playlist", selection: $browser.scope) {
-                        Text("All Playlists").tag(CatalogBrowserViewModel.PlaylistScope.all)
-                        ForEach(browser.playlists) { playlist in
-                            Text(playlist.name).tag(CatalogBrowserViewModel.PlaylistScope.playlist(playlist.id))
-                        }
-                    }
-                    .fixedSize()
-                    .accessibilityIdentifier("\(idPrefix).playlistFilter")
-                }
-
-                Picker("Sort", selection: $browser.sort) {
-                    ForEach(browser.sortOptions) { Text($0.title).tag($0) }
-                }
+                .labelsHidden()
                 .fixedSize()
-                .accessibilityIdentifier("\(idPrefix).sort")
+                .help("Show one playlist")
+                .accessibilityIdentifier("\(idPrefix).playlistFilter")
             }
+
+            Picker(selection: $browser.sort) {
+                ForEach(browser.sortOptions) { Text($0.title).tag($0) }
+            } label: {
+                Label("Sort", systemImage: "arrow.up.arrow.down")
+            }
+            .labelsHidden()
+            .fixedSize()
+            .help("Sort order")
+            .accessibilityIdentifier("\(idPrefix).sort")
         }
-        .padding(.horizontal, Theme.contentPadding)
-        .padding(.vertical, 12)
+        .padding(.horizontal, AppSpacing.page)
+        .padding(.vertical, AppSpacing.sm)
+    }
+
+    private var libraryTotal: Int {
+        library.playlists.filter(\.isEnabled).reduce(0) { $0 + (browser.kind == .movie ? $1.movieCount : $1.seriesCount) }
     }
 
     private var countText: String {
@@ -130,55 +148,54 @@ struct CatalogBrowserView: View {
     private var content: some View {
         switch browser.phase {
         case .idle:
-            ProgressView(browser.kind == .movie ? "Loading movies…" : "Loading series…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            skeleton
         case .loading where browser.items.isEmpty:
-            ProgressView(browser.kind == .movie ? "Loading movies…" : "Loading series…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("\(idPrefix).loading")
+            skeleton.accessibilityIdentifier("\(idPrefix).loading")
         case .failed(let message):
-            ContentUnavailableView {
-                Label("Couldn't Load", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try Again") { browser.reload() }
+            ErrorStateView(title: "Couldn't Load \(browser.title)", message: message) {
+                Button("Try Again") { browser.reload() }.buttonStyle(PrimaryButtonStyle())
+                Button("Playlists") { model.navigation.go(.playlists) }.buttonStyle(SecondaryButtonStyle())
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         default:
             if browser.items.isEmpty {
-                emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyState
             } else {
                 grid
             }
         }
     }
 
+    private var skeleton: some View {
+        GeometryReader { proxy in
+            SkeletonPosterGrid(columns: PosterGrid.columns(for: proxy.size.width, size: model.settings.posterSize))
+                .padding(.horizontal, AppSpacing.page)
+                .padding(.top, AppSpacing.xs)
+        }
+    }
+
     @ViewBuilder
     private var emptyState: some View {
         if !browser.searchText.isEmpty {
-            ContentUnavailableView.search(text: browser.searchText)
+            EmptyStateView(symbol: "magnifyingglass", title: "No Results for “\(browser.searchText)”",
+                           message: "Check the spelling or try another title.")
         } else if browser.playlists.isEmpty {
-            ContentUnavailableView {
-                Label(browser.kind == .movie ? "No Movies" : "No Series", systemImage: browser.kind == .movie ? "film" : "tv")
-            } description: {
-                Text(library.jobs.values.contains(where: \.isRunning)
-                     ? "Your playlists are being updated."
-                     : "None of your playlists provide \(browser.kind == .movie ? "movies" : "series"). Xtream Codes accounts usually include them.")
-            } actions: {
-                Button("Manage Playlists") { model.navigation.go(.playlists) }
+            EmptyStateView(symbol: browser.kind == .movie ? "film" : "tv", title: browser.kind == .movie ? "No Movies" : "No Series",
+                           message: library.jobs.values.contains(where: \.isRunning)
+                               ? "Your playlists are being updated."
+                               : "None of your playlists provide \(browser.kind == .movie ? "movies" : "series"). Xtream Codes accounts usually include them.") {
+                Button("Manage Playlists") { model.navigation.go(.playlists) }.buttonStyle(SecondaryButtonStyle())
             }
             .accessibilityIdentifier("\(idPrefix).empty")
         } else {
-            ContentUnavailableView("Nothing Here", systemImage: "square.dashed",
-                                   description: Text("This category is empty."))
+            EmptyStateView(symbol: "square.dashed", title: "Nothing Here", message: "This category is empty.")
         }
     }
 
     private var grid: some View {
         GeometryReader { proxy in
             ScrollView {
-                LazyVGrid(columns: PosterGrid.columns(for: proxy.size.width), alignment: .leading, spacing: 22) {
+                LazyVGrid(columns: PosterGrid.columns(for: proxy.size.width, size: model.settings.posterSize),
+                          alignment: .leading, spacing: AppSpacing.xl) {
                     ForEach(browser.items) { item in
                         Button { model.open(item) } label: { card(item) }
                             .buttonStyle(.plain)
@@ -187,9 +204,11 @@ struct CatalogBrowserView: View {
                             .onAppear { browser.loadMoreIfNeeded(after: item) }
                     }
                 }
-                .padding(Theme.contentPadding)
+                .padding(.horizontal, AppSpacing.page)
+                .padding(.top, AppSpacing.xxs)
+                .padding(.bottom, AppSpacing.xl)
                 if browser.isLoadingMore {
-                    ProgressView().padding(.bottom, 20)
+                    ProgressView().controlSize(.small).padding(.bottom, AppSpacing.lg)
                 }
             }
             .accessibilityIdentifier("\(idPrefix).grid")
@@ -209,14 +228,56 @@ struct CatalogBrowserView: View {
         )
         .overlay(alignment: .topLeading) {
             if item.kind == .series, progress.seriesInProgress.contains(item.id) {
-                Text("Watching")
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.accentColor, in: Capsule())
+                Text("WATCHING")
+                    .font(AppTypography.badge)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(AppColors.accent, in: Capsule())
                     .foregroundStyle(.white)
-                    .padding(8)
+                    .padding(AppSpacing.xs)
             }
         }
+    }
+}
+
+/// Sidebar-style row: optional symbol, title, trailing count.
+struct CountedRow: View {
+    let title: String
+    let symbol: String?
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: AppSpacing.xs) {
+            if let symbol {
+                Label(title, systemImage: symbol).lineLimit(1)
+            } else {
+                Text(title).lineLimit(1)
+            }
+            Spacer(minLength: AppSpacing.xxs)
+            if count > 0 {
+                Text(count, format: .number)
+                    .font(AppTypography.metadata)
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.textTertiary)
+            }
+        }
+    }
+}
+
+/// Toolbar menu for the poster grid density (also in Settings ▸ Appearance).
+struct PosterSizeMenu: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Menu {
+            Picker("Poster Size", selection: $settings.posterSize) {
+                ForEach(PosterSize.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Poster Size", systemImage: "square.grid.3x2")
+        }
+        .help("Poster size")
+        .accessibilityIdentifier("toolbar.posterSize")
     }
 }
 

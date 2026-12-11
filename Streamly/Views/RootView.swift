@@ -10,6 +10,10 @@ struct RootView: View {
     @State private var playlistSelfTest: PlaylistSelfTest?
     @State private var xtreamSelfTest: XtreamSelfTest?
     @State private var vodSelfTest: VODSelfTest?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var liveWidth: CGFloat = 1200
+
+    private var reduceMotion: Bool { systemReduceMotion || model.settings.reduceMotion }
 
     private var library: PlaylistLibrary { model.library }
     private var liveTV: LiveTVViewModel { model.liveTV }
@@ -19,14 +23,15 @@ struct RootView: View {
         ZStack {
             NavigationSplitView(columnVisibility: $columnVisibility) {
                 SidebarView(model: model, navigation: model.navigation)
-                    .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+                    .navigationSplitViewColumnWidth(min: AppLayout.sidebarWidth.min, ideal: AppLayout.sidebarWidth.ideal,
+                                                    max: AppLayout.sidebarWidth.max)
             } detail: {
                 detail
-                    .frame(minWidth: 640)
+                    .frame(minWidth: 560)
+                    .background(AppColors.background)
             }
             .navigationTitle(navigationTitle)
             .navigationSubtitle(navigationSubtitle)
-            .toolbar { toolbar }
 
             if model.vod.isActive {
                 VODPlayerView(model: model, controller: model.vod, player: model.player)
@@ -34,7 +39,9 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
-        .animation(.easeInOut(duration: 0.18), value: model.vod.isActive)
+        .animation(AppMotion.animation(AppMotion.fade, reduceMotion: reduceMotion), value: model.vod.isActive)
+        .environment(\.streamlyReduceMotion, reduceMotion)
+        .tint(AppColors.accent)
         .toolbar(model.vod.isActive ? .hidden : .automatic, for: .windowToolbar)
         .preferredColorScheme(model.settings.appearance.colorScheme)
         .sheet(item: $model.editorRequest) { request in
@@ -80,7 +87,10 @@ struct RootView: View {
         } else {
             switch section {
             case .home:
-                stack(.home) { HomeView(model: model, home: model.home) }
+                stack(.home) {
+                    HomeView(model: model, home: model.home)
+                        .toolbar { homeToolbar }
+                }
             case .liveTV:
                 liveTVScreen
             case .movies:
@@ -97,6 +107,7 @@ struct RootView: View {
                 stack(.recents) { RecentlyWatchedView(model: model) }
             case .playlists:
                 PlaylistsScreen(model: model)
+                    .toolbar { playlistsToolbar }
             case .settings:
                 SettingsView(model: model, isInline: true)
             case .sample:
@@ -118,25 +129,45 @@ struct RootView: View {
 
     @ViewBuilder
     private var liveTVScreen: some View {
-        HStack(spacing: 0) {
-            if !model.isLiveFullscreen {
-                LiveCategoryColumn(liveTV: liveTV)
-                    .frame(width: 220)
-                Divider()
-                ChannelListView(liveTV: liveTV, onOpenFullscreen: {
-                    if !model.isLiveFullscreen { model.toggleFullscreen() }
-                }, focusRequest: navigation.searchFocusRequest)
-                .frame(width: 320)
-                Divider()
+        let settings = model.settings
+        let narrow = liveWidth < 1000
+            HStack(spacing: 0) {
+                if !model.isLiveFullscreen {
+                    if !settings.liveCategoriesHidden {
+                        LiveCategoryColumn(liveTV: liveTV)
+                            .frame(width: narrow ? AppLayout.categoryColumnWidth.min : AppLayout.categoryColumnWidth.ideal)
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                        Divider()
+                    }
+                    if !settings.liveChannelsHidden {
+                        ChannelListView(liveTV: liveTV, onOpenFullscreen: {
+                            if !model.isLiveFullscreen { model.toggleFullscreen() }
+                        }, focusRequest: navigation.searchFocusRequest)
+                        .frame(width: narrow ? AppLayout.channelColumnWidth.min + 20 : AppLayout.channelColumnWidth.ideal)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                        Divider()
+                    }
+                }
+                PlayerScreen(viewModel: model.player, liveTV: liveTV, isFullscreen: model.isLiveFullscreen,
+                             showsSurface: !model.vod.isActive, onToggleFullscreen: { model.toggleFullscreen() })
+                    .frame(minWidth: 320)
             }
-            PlayerScreen(viewModel: model.player, liveTV: liveTV, isFullscreen: model.isLiveFullscreen,
-                         showsSurface: !model.vod.isActive, onToggleFullscreen: { model.toggleFullscreen() })
-                .frame(minWidth: 360)
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { liveWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, width in liveWidth = width }
+            }
         }
+        .animation(AppMotion.animation(AppMotion.standard, reduceMotion: reduceMotion), value: settings.liveCategoriesHidden)
+        .animation(AppMotion.animation(AppMotion.standard, reduceMotion: reduceMotion), value: settings.liveChannelsHidden)
+        .toolbar { liveToolbar }
     }
 
+    // MARK: Toolbars (contextual: each screen shows only what applies to it)
+
     @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
+    private var homeToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 navigation.focusSearch()
@@ -145,26 +176,63 @@ struct RootView: View {
             }
             .help("Search channels, movies and series (⌘F)")
             .accessibilityIdentifier("toolbar.search")
-
-            Menu {
-                Button("Xtream Codes Account…") { model.xtreamLoginRequest = XtreamLoginRequest() }
-                Button("M3U URL or File…") { model.editorRequest = EditorRequest(mode: .add) }
-            } label: {
-                Label("Add Playlist", systemImage: "plus")
-            } primaryAction: {
-                model.editorRequest = EditorRequest(mode: .add)
-            }
-            .help("Add a playlist (⌘N) or an Xtream Codes account (⇧⌘N)")
-            .accessibilityIdentifier("toolbar.addPlaylist")
-
-            Button {
-                library.refreshAll()
-            } label: {
-                Label("Refresh All", systemImage: "arrow.clockwise")
-            }
-            .help("Refresh all enabled playlists (⌘R)")
-            .disabled(library.playlists.isEmpty)
+            addPlaylistMenu
         }
+    }
+
+    @ToolbarContentBuilder
+    private var liveToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button {
+                model.settings.liveCategoriesHidden.toggle()
+            } label: {
+                Label(model.settings.liveCategoriesHidden ? "Show Categories" : "Hide Categories", systemImage: "sidebar.squares.left")
+            }
+            .help(model.settings.liveCategoriesHidden ? "Show categories" : "Hide categories")
+            .accessibilityIdentifier("toolbar.toggleCategories")
+            Button {
+                model.settings.liveChannelsHidden.toggle()
+            } label: {
+                Label(model.settings.liveChannelsHidden ? "Show Channels" : "Hide Channels", systemImage: "list.bullet.rectangle")
+            }
+            .help(model.settings.liveChannelsHidden ? "Show the channel list" : "Hide the channel list")
+            .accessibilityIdentifier("toolbar.toggleChannels")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            refreshButton
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var playlistsToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            refreshButton
+            addPlaylistMenu
+        }
+    }
+
+    private var addPlaylistMenu: some View {
+        Menu {
+            Button("Xtream Codes Account…") { model.xtreamLoginRequest = XtreamLoginRequest() }
+            Button("M3U URL or File…") { model.editorRequest = EditorRequest(mode: .add) }
+        } label: {
+            Label("Add Playlist", systemImage: "plus")
+        } primaryAction: {
+            model.editorRequest = EditorRequest(mode: .add)
+        }
+        .help("Add a playlist (⌘N) or an Xtream Codes account (⇧⌘N)")
+        .accessibilityIdentifier("toolbar.addPlaylist")
+    }
+
+    private var refreshButton: some View {
+        Button {
+            library.refreshAll()
+        } label: {
+            Label("Refresh All", systemImage: "arrow.clockwise")
+        }
+        .help("Refresh all enabled playlists (⌘R)")
+        .disabled(library.playlists.isEmpty)
+        .accessibilityIdentifier("toolbar.refresh")
     }
 
     private var navigationTitle: String {
@@ -177,6 +245,10 @@ struct RootView: View {
             if let nowPlaying = model.player.nowPlaying, !model.player.isOnDemand { return nowPlaying.title }
             let count = library.catalog.channels.count
             return count > 0 ? "\(count.formatted()) channels" : ""
+        case .favorites?:
+            return library.favoriteItems.isEmpty ? "" : "\(library.favoriteItems.count.formatted()) items"
+        case .continueWatching?:
+            return library.continueWatching.isEmpty ? "" : "\(library.continueWatching.count.formatted()) in progress"
         case .sample?:
             return model.player.nowPlaying?.title ?? ""
         default:
@@ -216,6 +288,20 @@ struct RootView: View {
         if windowIsFullscreen != model.isLiveFullscreen { window.toggleFullScreen(nil) }
     }
 
+    /// `--window-size` / `--appearance` (isolated environments only: UI tests,
+    /// screenshots).
+    private func applyLaunchOverrides() {
+        if let raw = LaunchOptions.appearance, let appearance = AppearancePreference(rawValue: raw) {
+            model.settings.appearance = appearance
+        }
+        guard let size = LaunchOptions.windowSize,
+              let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) ?? NSApp.mainWindow else { return }
+        var frame = window.frame
+        frame.origin.y += frame.height - size.height
+        frame.size = size
+        window.setFrame(frame, display: true)
+    }
+
     private func handleDrop(_ urls: [URL]) -> Bool {
         guard let url = urls.first else { return false }
         if url.isFileURL {
@@ -232,6 +318,17 @@ struct RootView: View {
 
     private func startUp() async {
         await library.bootstrap()
+        applyLaunchOverrides()
+
+        #if DEBUG
+        if LaunchOptions.showcaseTour != nil {
+            await ShowcaseTour(model: model).run()
+            return
+        }
+        if LaunchOptions.showcase, !LaunchOptions.showcaseEmpty, library.isEmpty {
+            await ShowcaseSeeder.seed(model)
+        }
+        #endif
 
         if let seed = LaunchOptions.seedPlaylistText, library.isEmpty {
             let id = try? library.addTextPlaylist(name: "UI Test Playlist", text: seed)

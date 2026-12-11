@@ -44,6 +44,18 @@ struct AppEnvironment {
         } else {
             container = PersistenceController.makeContainer(inMemory: true)
         }
+        #if DEBUG
+        if LaunchOptions.showcase {
+            return AppEnvironment(
+                makePlaybackEngine: { ShowcasePlaybackEngine() },
+                secureStore: InMemorySecureStore(),
+                modelContainer: container,
+                downloader: ShowcasePanel(),
+                connectionTester: URLSessionConnectionTester(),
+                defaults: AppSettings.isolatedDefaults(name: LaunchOptions.uiTestingStoreName, reset: true)
+            )
+        }
+        #endif
         return AppEnvironment(
             makePlaybackEngine: { VLCPlaybackEngine() },
             secureStore: InMemorySecureStore(),

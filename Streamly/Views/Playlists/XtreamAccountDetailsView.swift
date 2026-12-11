@@ -14,21 +14,21 @@ struct XtreamAccountDetailsView: View {
     @State private var reconnected = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: PlaylistKind.xtream.symbolName).foregroundStyle(.tint)
-                Text("Account").font(.headline)
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.xs) {
+                Image(systemName: PlaylistKind.xtream.symbolName).foregroundStyle(AppColors.accent)
+                Text("Account").font(AppTypography.panelTitle).accessibilityAddTraits(.isHeader)
                 Spacer()
                 statusBadge
             }
 
             banner
 
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
+            Grid(alignment: .leading, horizontalSpacing: AppSpacing.md, verticalSpacing: 6) {
                 row("Server", playlist.sourceHint.isEmpty ? nil : playlist.sourceHint)
                 row("Status", account?.status)
                 row("Expires", account.map(expiryText) ?? nil)
-                row("Remaining", account?.expiresAt.map(remainingText))
+                row("Remaining", account?.expiresAt.map { Self.remainingText(until: $0) })
                 row("Created", account?.createdAt?.formatted(date: .abbreviated, time: .omitted))
                 row("Trial", account?.isTrial.map { $0 ? "Yes" : "No" })
                 row("Connections", connectionsText)
@@ -39,10 +39,11 @@ struct XtreamAccountDetailsView: View {
                 row("Last sync", playlist.lastRefreshedAt?.formatted(date: .abbreviated, time: .shortened))
                 row("Account checked", account?.checkedAt?.formatted(date: .abbreviated, time: .shortened))
             }
-            .font(.callout)
+            .font(AppTypography.body)
 
-            HStack {
+            HStack(spacing: AppSpacing.xs) {
                 Button("Edit…", action: onEdit)
+                    .buttonStyle(SecondaryButtonStyle())
                     .help("Edit the server, username or password")
                     .accessibilityIdentifier("account.edit")
                 Button {
@@ -56,22 +57,24 @@ struct XtreamAccountDetailsView: View {
                 } label: {
                     if isReconnecting { ProgressView().controlSize(.small) } else { Text("Reconnect") }
                 }
+                .buttonStyle(SecondaryButtonStyle())
                 .disabled(isReconnecting)
                 .help("Sign in again and update the account details (doesn't download the catalog)")
                 .accessibilityIdentifier("account.reconnect")
                 Button("Refresh", action: onRefresh)
+                    .buttonStyle(SecondaryButtonStyle())
                     .disabled(job?.isRunning == true)
                     .help("Download the channel, movie and series lists again")
                     .accessibilityIdentifier("account.refresh")
             }
-            .controlSize(.small)
+            .padding(.top, AppSpacing.xxs)
             if reconnected {
                 Label("Signed in. Account details updated.", systemImage: "checkmark.circle.fill")
                     .font(.caption).foregroundStyle(.green)
                     .accessibilityIdentifier("account.reconnected")
             }
         }
-        .padding(14)
+        .padding(AppSpacing.lg)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("account.details")
     }
@@ -124,9 +127,10 @@ struct XtreamAccountDetailsView: View {
 
     private func row(_ label: String, _ value: String?) -> some View {
         GridRow {
-            Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+            Text(label).foregroundStyle(AppColors.textSecondary).gridColumnAlignment(.trailing)
             Text(value ?? "Not provided")
-                .foregroundStyle(value == nil ? .tertiary : .primary)
+                .foregroundStyle(value == nil ? AppColors.textTertiary : AppColors.textPrimary)
+                .lineLimit(2)
                 .textSelection(.enabled)
         }
     }
@@ -137,11 +141,18 @@ struct XtreamAccountDetailsView: View {
         account.expiresAt?.formatted(date: .long, time: .shortened)
     }
 
-    private func remainingText(_ date: Date) -> String {
-        let now = Date()
+    /// Human time left: years/months for long subscriptions rather than
+    /// "26685 days" (tested in DesignSystemTests).
+    static func remainingText(until date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         guard date > now else { return "Expired" }
-        let days = Calendar.current.dateComponents([.day], from: now, to: date).day ?? 0
-        if days >= 1 { return days == 1 ? "1 day" : "\(days) days" }
+        let parts = calendar.dateComponents([.year, .month, .day], from: now, to: date)
+        let years = parts.year ?? 0, months = parts.month ?? 0, days = parts.day ?? 0
+        if years >= 2 { return "More than \(years) years" }
+        if years == 1 { return months > 0 ? "1 year, \(months) month\(months == 1 ? "" : "s")" : "1 year" }
+        if months >= 2 { return "\(months) months" }
+        let totalDays = calendar.dateComponents([.day], from: now, to: date).day ?? 0
+        if totalDays >= 1 { return totalDays == 1 ? "1 day" : "\(totalDays) days" }
+        _ = days
         let hours = max(1, Int(date.timeIntervalSince(now) / 3600))
         return hours == 1 ? "Less than 2 hours" : "\(hours) hours"
     }

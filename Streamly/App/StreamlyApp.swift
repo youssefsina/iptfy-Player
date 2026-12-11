@@ -18,7 +18,7 @@ struct StreamlyApp: App {
     var body: some Scene {
         WindowGroup("Streamly", id: "main") {
             RootView(model: model)
-                .frame(minWidth: 980, minHeight: 620)
+                .frame(minWidth: AppLayout.minimumWindow.width, minHeight: AppLayout.minimumWindow.height)
         }
         .modelContainer(model.environment.modelContainer)
         .defaultSize(width: 1360, height: 840)

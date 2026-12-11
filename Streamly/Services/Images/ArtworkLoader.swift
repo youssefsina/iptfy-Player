@@ -51,7 +51,16 @@ struct ArtworkCacheConfiguration: Sendable, Equatable {
 /// requests coalesced, cancellable, one retry on transient failures).
 /// Images are downsampled to the size they're shown at.
 final class ArtworkLoader: Sendable {
-    static let shared = ArtworkLoader(enabled: !LaunchOptions.uiTesting)
+    static let shared: ArtworkLoader = {
+        #if DEBUG
+        if LaunchOptions.showcase {
+            // Synthetic artwork rendered locally; separate cache directory.
+            return ArtworkLoader(fetcher: ShowcaseArtworkFetcher(),
+                                 directory: FileManager.default.temporaryDirectory.appending(path: "ShowcaseArtwork-\(ProcessInfo.processInfo.processIdentifier)"))
+        }
+        #endif
+        return ArtworkLoader(enabled: !LaunchOptions.uiTesting)
+    }()
 
     private struct InFlight {
         let task: Task<NSImage?, Never>

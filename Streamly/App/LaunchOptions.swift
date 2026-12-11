@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Command-line switches used for development and automated verification.
 ///
@@ -38,7 +39,32 @@ enum LaunchOptions {
         value(of: "--vod-self-test").flatMap(Int.init).flatMap { (1...65535).contains($0) ? $0 : nil }
     }
 
-    static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil }
+    /// `--showcase` (Debug builds): isolated in-memory library filled with the
+    /// synthetic showcase account (ShowcaseCatalog), locally rendered artwork
+    /// and a still-frame player. For design work, screenshots and UI tests.
+    static var showcase: Bool {
+        #if DEBUG
+        arguments.contains("--showcase") || showcaseTour != nil
+        #else
+        false
+        #endif
+    }
+    /// `--showcase-tour=<quick|full|WxH>`: showcase + capture every screen
+    /// (ShowcaseTour), printed as base64 PNG lines on stdout.
+    static var showcaseTour: String? { value(of: "--showcase-tour") }
+    /// `--showcase-empty`: showcase environment without seeding (onboarding).
+    static var showcaseEmpty: Bool { arguments.contains("--showcase-empty") }
+    /// `--window-size=<W>x<H>` (isolated environments only): initial window frame in points.
+    static var windowSize: CGSize? {
+        guard isolatedEnvironment, let text = value(of: "--window-size") else { return nil }
+        let parts = text.lowercased().split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, (600...4000).contains(parts[0]), (400...3000).contains(parts[1]) else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
+    }
+    /// `--appearance=<dark|light|system>` (isolated environments only).
+    static var appearance: String? { isolatedEnvironment ? value(of: "--appearance") : nil }
+
+    static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil || showcase }
 
     static var uiTestingStoreName: String? { value(of: "--ui-testing-store") }
 
