@@ -12,6 +12,13 @@ struct RootView: View {
     @State private var vodSelfTest: VODSelfTest?
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var liveWidth: CGFloat = 1200
+    /// In a compact Live TV (narrow window) the category column collapses by
+    /// itself; the toolbar button can still show it for this session.
+    @State private var compactCategoriesShown = false
+    private var liveIsCompact: Bool { liveWidth < AppLayout.liveCompactWidth }
+    private var liveCategoriesVisible: Bool {
+        liveIsCompact ? compactCategoriesShown : !model.settings.liveCategoriesHidden
+    }
 
     private var reduceMotion: Bool { systemReduceMotion || model.settings.reduceMotion }
 
@@ -133,7 +140,7 @@ struct RootView: View {
         let narrow = liveWidth < 1000
             HStack(spacing: 0) {
                 if !model.isLiveFullscreen {
-                    if !settings.liveCategoriesHidden {
+                    if liveCategoriesVisible {
                         LiveCategoryColumn(liveTV: liveTV)
                             .frame(width: narrow ? AppLayout.categoryColumnWidth.min : AppLayout.categoryColumnWidth.ideal)
                             .transition(.move(edge: .leading).combined(with: .opacity))
@@ -159,7 +166,7 @@ struct RootView: View {
                     .onChange(of: proxy.size.width) { _, width in liveWidth = width }
             }
         }
-        .animation(AppMotion.animation(AppMotion.standard, reduceMotion: reduceMotion), value: settings.liveCategoriesHidden)
+        .animation(AppMotion.animation(AppMotion.standard, reduceMotion: reduceMotion), value: liveCategoriesVisible)
         .animation(AppMotion.animation(AppMotion.standard, reduceMotion: reduceMotion), value: settings.liveChannelsHidden)
         .toolbar { liveToolbar }
     }
@@ -184,11 +191,11 @@ struct RootView: View {
     private var liveToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
             Button {
-                model.settings.liveCategoriesHidden.toggle()
+                if liveIsCompact { compactCategoriesShown.toggle() } else { model.settings.liveCategoriesHidden.toggle() }
             } label: {
-                Label(model.settings.liveCategoriesHidden ? "Show Categories" : "Hide Categories", systemImage: "sidebar.squares.left")
+                Label(liveCategoriesVisible ? "Hide Categories" : "Show Categories", systemImage: "sidebar.squares.left")
             }
-            .help(model.settings.liveCategoriesHidden ? "Show categories" : "Hide categories")
+            .help(liveCategoriesVisible ? "Hide categories" : "Show categories")
             .accessibilityIdentifier("toolbar.toggleCategories")
             Button {
                 model.settings.liveChannelsHidden.toggle()
@@ -236,7 +243,7 @@ struct RootView: View {
     }
 
     private var navigationTitle: String {
-        navigation.section?.title ?? "Streamly"
+        navigation.section?.title ?? "iptfy Player"
     }
 
     private var navigationSubtitle: String {

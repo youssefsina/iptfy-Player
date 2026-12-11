@@ -57,6 +57,11 @@ enum LaunchOptions {
     /// `--window-size=<W>x<H>` (isolated environments only): initial window frame in points.
     static var windowSize: CGSize? {
         guard isolatedEnvironment, let text = value(of: "--window-size") else { return nil }
+        return parseSize(text)
+    }
+
+    /// "1280x780" → 1280×780 points; nil for malformed or implausible sizes.
+    static func parseSize(_ text: String) -> CGSize? {
         let parts = text.lowercased().split(separator: "x").compactMap { Double($0) }
         guard parts.count == 2, (600...4000).contains(parts[0]), (400...3000).contains(parts[1]) else { return nil }
         return CGSize(width: parts[0], height: parts[1])
@@ -64,7 +69,13 @@ enum LaunchOptions {
     /// `--appearance=<dark|light|system>` (isolated environments only).
     static var appearance: String? { isolatedEnvironment ? value(of: "--appearance") : nil }
 
-    static var isolatedEnvironment: Bool { uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil || showcase }
+    /// The app is only the host of the unit-test bundle (`xcodebuild test`):
+    /// it must stay in the background and never touch the user's library,
+    /// Keychain or provider.
+    static var hostingUnitTests: Bool {
+        !uiTesting && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+    static var isolatedEnvironment: Bool { hostingUnitTests || uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil || showcase }
 
     static var uiTestingStoreName: String? { value(of: "--ui-testing-store") }
 

@@ -109,6 +109,13 @@ struct PlayerControlsView: View {
     var isFullscreen = false
     var onToggleFullscreen: () -> Void = {}
     @State private var showsDiagnostics = false
+    @State private var barWidth: CGFloat = 800
+
+    /// The bar gives way in steps as it narrows: volume slider, then stop,
+    /// then favorite and tracks move into a "More" menu. Mute, info and
+    /// full screen always stay.
+    private enum Density { case full, medium, compact }
+    private var density: Density { barWidth >= 600 ? .full : barWidth >= 470 ? .medium : .compact }
 
     private var canSwitchChannels: Bool { !(liveTV?.library.catalog.channels.isEmpty ?? true) }
 
@@ -132,8 +139,10 @@ struct PlayerControlsView: View {
                 .accessibilityIdentifier("player.playPause")
                 transport("forward.end.fill", help: "Next channel (⌘↓)", id: "player.next") { liveTV?.playNext() }
                     .disabled(!canSwitchChannels)
-                transport("stop.fill", help: "Stop (⌘.)", id: "player.stop") { viewModel.stop() }
-                    .disabled(!viewModel.canControl)
+                if density != .compact {
+                    transport("stop.fill", help: "Stop (⌘.)", id: "player.stop") { viewModel.stop() }
+                        .disabled(!viewModel.canControl)
+                }
             }
 
             nowPlaying
@@ -141,7 +150,9 @@ struct PlayerControlsView: View {
 
             Spacer(minLength: AppSpacing.xxs)
 
-            if let channel = liveTV?.currentChannel, let liveTV {
+            if density == .compact {
+                moreMenu
+            } else if let channel = liveTV?.currentChannel, let liveTV {
                 Button { liveTV.toggleFavorite(channel) } label: {
                     Image(systemName: liveTV.isFavorite(channel) ? "star.fill" : "star")
                         .foregroundStyle(liveTV.isFavorite(channel) ? AnyShapeStyle(AppColors.favorite) : AnyShapeStyle(AppColors.textSecondary))
@@ -152,7 +163,7 @@ struct PlayerControlsView: View {
                 .accessibilityIdentifier("player.favorite")
             }
 
-            trackMenus
+            if density != .compact { trackMenus }
 
             if viewModel.canControl {
                 Button { showsDiagnostics.toggle() } label: {
@@ -166,9 +177,9 @@ struct PlayerControlsView: View {
                 }
             }
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AppSpacing.xxs) { muteButton; volumeSlider }
+            HStack(spacing: AppSpacing.xxs) {
                 muteButton
+                if density == .full { volumeSlider }
             }
 
             Button(action: onToggleFullscreen) {
@@ -183,6 +194,45 @@ struct PlayerControlsView: View {
         .buttonStyle(.borderless)
         .foregroundStyle(AppColors.textPrimary)
         .controlSize(.regular)
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { barWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, width in barWidth = width }
+            }
+        }
+    }
+
+    /// Favorite and tracks when the bar is too narrow to show them.
+    @ViewBuilder
+    private var moreMenu: some View {
+        let channel = liveTV?.currentChannel
+        if channel != nil || viewModel.tracks.audio.count > 1 || !viewModel.tracks.subtitles.isEmpty {
+            Menu {
+                if let channel, let liveTV {
+                    Button(liveTV.isFavorite(channel) ? "Remove from Favorites" : "Add to Favorites") { liveTV.toggleFavorite(channel) }
+                }
+                if viewModel.tracks.audio.count > 1 {
+                    Picker("Audio", selection: Binding(get: { viewModel.tracks.currentAudioID ?? -1 },
+                                                       set: { viewModel.selectAudioTrack($0) })) {
+                        ForEach(viewModel.tracks.audio) { Text($0.name).tag($0.id) }
+                    }
+                }
+                if !viewModel.tracks.subtitles.isEmpty {
+                    Picker("Subtitles", selection: Binding(get: { viewModel.tracks.currentSubtitleID ?? -1 },
+                                                           set: { viewModel.selectSubtitleTrack($0) })) {
+                        ForEach(viewModel.tracks.subtitles) { Text($0.name).tag($0.id) }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityLabel("More playback options")
+            .accessibilityIdentifier("player.more")
+        }
     }
 
     private func transport(_ symbol: String, help: String, id: String, action: @escaping () -> Void) -> some View {
@@ -228,7 +278,7 @@ struct PlayerControlsView: View {
                 ChannelLogoView(url: item.logoURL, name: item.title, size: 30)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(viewModel.nowPlaying?.title ?? "Streamly")
+                Text(viewModel.nowPlaying?.title ?? "iptfy Player")
                     .font(AppTypography.bodyEmphasized)
                     .lineLimit(1)
                 HStack(spacing: 5) {

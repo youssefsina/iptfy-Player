@@ -70,10 +70,11 @@ struct HomeView: View {
             }
             .padding(.bottom, AppSpacing.xxl)
             .padding(.top, home.featured == nil ? AppSpacing.xl : 0)
-            .frame(maxWidth: AppSpacing.maxContentWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollContentBackground(.hidden)
         .background(AppColors.background)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home")
         .task(id: home.signature) { await home.load() }
         .task(id: home.featuredSignature + "|\(home.recentlyAddedSeries.count)|\(home.recentlyAddedMovies.count)") { await home.loadFeatured() }

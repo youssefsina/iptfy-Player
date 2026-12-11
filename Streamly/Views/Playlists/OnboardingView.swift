@@ -13,11 +13,11 @@ struct OnboardingView: View {
                 VStack(spacing: AppSpacing.sm) {
                     BrandMark(size: 72)
                         .accessibilityHidden(true)
-                    Text("Welcome to Streamly")
+                    Text("Welcome to iptfy Player")
                         .font(AppTypography.pageTitle)
                         .foregroundStyle(AppColors.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Streamly is a player for the IPTV service you already have. It doesn't include any channels, movies or subscriptions. Add your provider's account or playlist to start watching.")
+                    Text("iptfy Player is a player for the IPTV service you already have. It doesn't include any channels, movies or subscriptions. Add your provider's account or playlist to start watching.")
                         .font(AppTypography.body)
                         .foregroundStyle(AppColors.textSecondary)
                         .multilineTextAlignment(.center)
@@ -75,6 +75,7 @@ struct OnboardingView: View {
             .frame(maxWidth: .infinity)
         }
         .background(AppColors.background)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("onboarding")
         .fileImporter(isPresented: $showingFilePicker, allowedContentTypes: UTType.playlistFileTypes) { result in
             if case .success(let url) = result {

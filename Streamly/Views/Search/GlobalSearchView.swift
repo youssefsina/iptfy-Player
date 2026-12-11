@@ -85,6 +85,7 @@ struct GlobalSearchView: View {
                 .padding(.horizontal, AppSpacing.page)
                 .padding(.vertical, AppSpacing.sm)
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("search.results")
         }
     }

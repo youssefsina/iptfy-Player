@@ -83,6 +83,7 @@ struct ContinueWatchingView: View {
             }
         }
         .background(AppColors.background)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("continueWatching")
     }
 }
@@ -125,6 +126,7 @@ struct FavoritesView: View {
             }
         }
         .background(AppColors.background)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("favorites")
     }
 }
@@ -201,6 +203,7 @@ struct RecentlyWatchedView: View {
             Text("Recently watched channels, movies and episodes will be removed. Favorites and resume positions are kept.")
         }
         .background(AppColors.background)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recents")
     }
 }

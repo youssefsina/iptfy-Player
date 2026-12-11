@@ -154,3 +154,27 @@ or **L** (detail).
 
 Results, with after screenshots, are in [design-system.md](design-system.md),
 [responsive-layout.md](responsive-layout.md) and [ui-performance.md](ui-performance.md).
+
+## Outcome
+
+Every H and M finding above was addressed. Selected states now also change shape or
+weight: thicker borders, filled season chips, bold labels, and "On/Off" text next to
+switches. Of the L items, the player's top-bar fullscreen button is still duplicated in
+the bottom bar, on purpose (it's reachable from either edge). Remaining work is listed
+under Phase 4 follow-ups in [ROADMAP.md](../ROADMAP.md).
+
+| Before | After |
+|---|---|
+| ![](screenshots/before/home-dark.jpg) | ![](screenshots/after/home-dark.jpg) |
+| ![](screenshots/before/movie-dark.jpg) | ![](screenshots/after/movie-dark.jpg) |
+| ![](screenshots/before/show-dark.jpg) | ![](screenshots/after/show-dark.jpg) |
+| ![](screenshots/before/movies-light.jpg) | ![](screenshots/after/movies-light.jpg) |
+| ![](screenshots/before/playlists-light.jpg) | ![](screenshots/after/playlists-light.jpg) |
+| ![](screenshots/before/onboarding-dark.jpg) | ![](screenshots/after/onboarding-dark.jpg) |
+| ![](screenshots/before/settings-dark.jpg) | ![](screenshots/after/settings-dark.jpg) |
+| ![](screenshots/before/search-dark.jpg) | ![](screenshots/after/search-dark.jpg) |
+
+All screenshots use the synthetic showcase library (`showcase.invalid`, locally drawn
+artwork). None contain real credentials, provider URLs or viewing history. The
+`docs/screenshots/after/` folder also holds both appearances of every screen, plus
+960×600 and 2560×1440 samples.

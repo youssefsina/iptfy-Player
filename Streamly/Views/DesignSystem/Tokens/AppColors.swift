@@ -20,8 +20,9 @@ enum AppColors {
     static let textTertiary = dynamic(dark: 0x6E7079, light: 0x8E9098)
     static let border = dynamic(dark: 0x2C2E35, light: 0xDCDCE2)
     /// Brand accent (indigo). Light mode uses a slightly deeper value so
-    /// accent text keeps ≥ 4.5:1 contrast on white.
-    static let accent = dynamic(dark: 0x6366F1, light: 0x5155E0)
+    /// accent text keeps ≥ 4.5:1 contrast on white. Dark is #5F62F0 (the
+    /// suggested #6366F1 gives white labels only 4.47:1).
+    static let accent = dynamic(dark: 0x5F62F0, light: 0x5155E0)
     /// Text/icons on top of `accent`.
     static let onAccent = Color.white
     static let favorite = dynamic(dark: 0xF5C542, light: 0xD49B00)
@@ -34,7 +35,7 @@ enum AppColors {
     /// Hover tint for rows and cards (on any surface).
     static let hover = dynamicAlpha(dark: (0xFFFFFF, 0.06), light: (0x000000, 0.045))
     /// Selected row background.
-    static let selection = dynamicAlpha(dark: (0x6366F1, 0.22), light: (0x5155E0, 0.14))
+    static let selection = dynamicAlpha(dark: (0x5F62F0, 0.22), light: (0x5155E0, 0.14))
     /// Scrim behind text placed on artwork (always dark).
     static let scrim = Color.black.opacity(0.55)
 

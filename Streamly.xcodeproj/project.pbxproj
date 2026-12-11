@@ -29,7 +29,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		5A0000000000000000000201 /* Streamly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Streamly.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A0000000000000000000201 /* iptfy Player.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "iptfy Player.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000202 /* StreamlyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StreamlyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000203 /* StreamlyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StreamlyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000204 /* Streamly.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Streamly.entitlements; sourceTree = "<group>"; };
@@ -94,7 +94,7 @@
 		5A0000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5A0000000000000000000201 /* Streamly.app */,
+				5A0000000000000000000201 /* iptfy Player.app */,
 				5A0000000000000000000202 /* StreamlyTests.xctest */,
 				5A0000000000000000000203 /* StreamlyUITests.xctest */,
 			);
@@ -132,7 +132,7 @@
 				5A0000000000000000000902 /* VLCKit */,
 			);
 			productName = Streamly;
-			productReference = 5A0000000000000000000201 /* Streamly.app */;
+			productReference = 5A0000000000000000000201 /* iptfy Player.app */;
 			productType = "com.apple.product-type.application";
 		};
 		5A0000000000000000000102 /* StreamlyTests */ = {
@@ -369,7 +369,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Streamly;
+				INFOPLIST_KEY_CFBundleDisplayName = "iptfy Player";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -378,7 +378,8 @@
 				);
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.streamly.Streamly;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = Streamly;
+				PRODUCT_NAME = "iptfy Player";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Debug;
@@ -397,7 +398,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Streamly;
+				INFOPLIST_KEY_CFBundleDisplayName = "iptfy Player";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -406,7 +407,8 @@
 				);
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.streamly.Streamly;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = Streamly;
+				PRODUCT_NAME = "iptfy Player";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Release;
@@ -423,7 +425,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.streamly.StreamlyTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Streamly.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Streamly";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iptfy Player.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/iptfy Player";
 			};
 			name = Debug;
 		};
@@ -439,7 +441,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.streamly.StreamlyTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Streamly.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Streamly";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iptfy Player.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/iptfy Player";
 			};
 			name = Release;
 		};

@@ -41,7 +41,7 @@ final class PlaylistUITests: XCTestCase {
         let app = launch(seed: false)
         XCTAssertTrue(app.buttons["onboarding.importURL"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["onboarding.importFile"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Welcome to Streamly"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Welcome to iptfy Player"].waitForExistence(timeout: 5))
     }
 
     @MainActor

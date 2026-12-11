@@ -13,10 +13,19 @@ struct StreamlyApp: App {
         // WindowGroup (not `Window`) is used because a `Window` scene restored
         // as closed would not reopen at launch.
         NSWindow.allowsAutomaticWindowTabbing = false
+        if LaunchOptions.hostingUnitTests {
+            // Unit-test host: no Dock icon, no activation, no visible window.
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    for window in NSApplication.shared.windows where window.isVisible { window.orderOut(nil) }
+                }
+            }
+        }
     }
 
     var body: some Scene {
-        WindowGroup("Streamly", id: "main") {
+        WindowGroup("iptfy Player", id: "main") {
             RootView(model: model)
                 .frame(minWidth: AppLayout.minimumWindow.width, minHeight: AppLayout.minimumWindow.height)
         }

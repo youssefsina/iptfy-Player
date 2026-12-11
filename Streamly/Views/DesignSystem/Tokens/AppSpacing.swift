@@ -45,6 +45,9 @@ enum AppLayout {
     static let categoryColumnWidth = (min: CGFloat(180), ideal: CGFloat(210), max: CGFloat(280))
     static let channelColumnWidth = (min: CGFloat(240), ideal: CGFloat(300), max: CGFloat(400))
     static let minimumWindow = CGSize(width: 900, height: 580)
+    /// Below this Live TV content width the category column collapses by itself,
+    /// so the player keeps at least ~360 pt next to the channel list.
+    static let liveCompactWidth: CGFloat = 820
     static let shelfPosterWidth: CGFloat = 140
     static let shelfLandscapeWidth: CGFloat = 260
     static let channelCardWidth: CGFloat = 168

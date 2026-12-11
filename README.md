@@ -1,9 +1,18 @@
-# Streamly
+# iptfy Player
 
 A native macOS IPTV player for personal use — Swift, SwiftUI, SwiftData and VLCKit.
 No Electron, web views, cross-platform frameworks or backend.
 
-> Status: **Phase 3 — Movies & Series.** Sign in to an Xtream Codes–compatible
+> The app is named **iptfy Player**; the Xcode project, scheme and bundle ID keep the
+> internal name `Streamly`.
+>
+> Status: **Phase 4 — Premium UI/UX.** A redesigned, native-feeling interface
+> (dark and light) with its own icon and design system: cinematic Home and details,
+> a three-panel Live TV with collapsible columns, compact search and library screens.
+> See [docs/design-system.md](docs/design-system.md) and
+> [docs/responsive-layout.md](docs/responsive-layout.md).
+>
+> Sign in to an Xtream Codes–compatible
 > provider or import your own M3U/M3U8 playlist (URL or file). Watch live
 > channels; browse movies and series in poster grids with details, seasons
 > and episodes; resume where you stopped (Continue Watching); auto-play the
@@ -53,27 +62,27 @@ xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platf
   -derivedDataPath build/DerivedData -only-testing:StreamlyTests
 
 # Run the app
-open build/DerivedData/Build/Products/Debug/Streamly.app
+open "build/DerivedData/Build/Products/Debug/iptfy Player.app"
 
 # End-to-end playback check (video frames displayed + audio buffers played)
-build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
+"build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player" \
   --playback-self-test --exit-after-self-test
 
 # End-to-end playlist check, isolated in-memory library: import a synthetic M3U of
 # public test streams → categories → search → play ch.1 → switch to ch.2 → favorite
-build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
+"build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player" \
   --playlist-self-test --exit-after-self-test
 
 # End-to-end Xtream check against the local mock panel (127.0.0.1 only):
 # sign-in errors → sync → category → play via /live/ URLs → switch → refresh
 python3 -u scripts/http-integration/server.py   # prints a port; then:
-build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
+"build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player" \
   --xtream-self-test=<port> --exit-after-self-test
 
 # End-to-end Movies & Series check against the same mock panel (real playback of a
 # public VOD test stream): grid → sort → search → details → play → seek → pause →
 # Continue Watching → resume → series seasons → episode ends → auto next episode
-build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
+"build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player" \
   --vod-self-test=<port> --exit-after-self-test
 
 # Real HTTP against a local mock IPTV panel (HTTP 884, gzip, redirects,
@@ -81,8 +90,17 @@ build/DerivedData/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly \
 # 10k live list); synthetic data only
 ./scripts/http-integration-check.sh
 
-# Everything above in one go
-./scripts/verify.sh
+# Non-interactive verification (nothing takes over the screen)
+./scripts/verify.sh --quick            # Debug build + targeted suites
+./scripts/verify.sh                    # --full: Debug + Release, all unit/integration/perf tests, HTTP check
+# Interactive: UI tests + the four playback self-tests (asks for confirmation first)
+./scripts/verify.sh --ui
+
+# Visual check with a synthetic offline library (DEBUG builds only)
+"build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player" --showcase
+# Screenshot tour: prints "STREAMLY_TOUR_PNG <name> <base64>" lines (see docs/responsive-layout.md)
+"build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player" \
+  --showcase-tour=1280x780 --appearance=dark --showcase-windowserver
 ```
 
 ## Architecture — MVVM + Services
@@ -159,7 +177,9 @@ Streamly/
   Views/Home/ Catalog/ Details/ Home shelves; Movies/Series grids; movie and series details
   Views/Player/                 Movie/episode player overlay
   Views/Library/ Search/        Continue Watching, Favorites, Recently Watched; global search
-  Views/Settings/ DesignSystem/ Settings (General/Playback/Storage/About); shared cards, grids, theme
+  Views/Settings/               Settings (General/Playback/Appearance/Storage/About)
+  Views/DesignSystem/           Tokens/ (colors, type, spacing, motion) and Components/ (cards, buttons, states)
+  App/Showcase/                 DEBUG-only synthetic library + screenshot tour (offline)
   Views/Playlists/              Playlists screen, add/edit sheet, onboarding
   Services/Playback/            PlaybackEngine protocol, VLCPlaybackEngine
   Services/Playlists/           M3U parser, decoder, downloader, import service, search folding
@@ -176,7 +196,7 @@ StreamlyUITests/                UI tests (XCTest / XCUITest)
 Config/Streamly.entitlements    App Sandbox + outgoing network + user-selected files (read-only)
 Packages/VLCKitBinary/          Local SwiftPM wrapper around VLCKit.xcframework
 scripts/fetch-vlckit.sh         Download + verify VLCKit
-scripts/verify.sh               Build, test and playback self-test
+scripts/verify.sh               --quick / --full (default) / --ui verification
 ```
 
 ## Using your Xtream Codes account

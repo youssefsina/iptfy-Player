@@ -59,6 +59,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings")
     }
 
@@ -115,7 +116,7 @@ struct AppearanceSettingsView: View {
                 Toggle("Reduce motion", isOn: $settings.reduceMotion)
                     .accessibilityIdentifier("settings.reduceMotion")
             } footer: {
-                Text("Turns off hover zoom and screen transitions. Streamly also follows Reduce Motion in System Settings › Accessibility › Display.")
+                Text("Turns off hover zoom and screen transitions. iptfy Player also follows Reduce Motion in System Settings › Accessibility › Display.")
                     .font(AppTypography.metadata).foregroundStyle(AppColors.textSecondary)
             }
         }
@@ -263,7 +264,7 @@ struct AboutSettingsView: View {
                         .frame(width: 64, height: 64)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Streamly").font(AppTypography.panelTitle)
+                        Text("iptfy Player").font(AppTypography.panelTitle)
                         Text("Version \(version) (\(build))").font(AppTypography.secondary).foregroundStyle(AppColors.textSecondary)
                             .accessibilityIdentifier("settings.version")
                         Text("A native IPTV player for macOS").font(AppTypography.secondary).foregroundStyle(AppColors.textSecondary)
@@ -276,7 +277,7 @@ struct AboutSettingsView: View {
             Section("Acknowledgments") {
                 Text("Playback is powered by VLCKit and libVLC from VideoLAN, used under the GNU Lesser General Public License v2.1 or later.")
                 Link("VideoLAN — VLCKit", destination: URL(string: "https://code.videolan.org/videolan/VLCKit")!)
-                Text("Streamly doesn't provide any channels, movies or series. It plays content from playlists and accounts you add.")
+                Text("iptfy Player doesn't provide any channels, movies or series. It plays content from playlists and accounts you add.")
                     .foregroundStyle(AppColors.textSecondary)
             }
         }

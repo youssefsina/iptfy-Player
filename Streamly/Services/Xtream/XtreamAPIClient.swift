@@ -31,7 +31,7 @@ enum XtreamError: Error, Equatable, Sendable, LocalizedError {
             else { "This account has expired. Renew it with your provider." }
         case .accountDisabled(let status): "The provider reports this account as “\(status)”. Contact your provider to reactivate it."
         case .notXtreamServer: "This server didn't answer like an Xtream Codes–compatible provider. Check the server address (including the port)."
-        case .invalidResponse(let what): "The provider sent \(what) that Streamly couldn't read."
+        case .invalidResponse(let what): "The provider sent \(what) that iptfy Player couldn't read."
         case .rateLimited: "The provider is limiting requests (HTTP 429). Wait a minute and try again."
         case .emptyLibrary: "The account doesn't offer any live channels, movies or series."
         case .transport(let error):

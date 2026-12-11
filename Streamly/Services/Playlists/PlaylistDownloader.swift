@@ -72,7 +72,7 @@ enum PlaylistImportError: Error, Equatable, Sendable, LocalizedError {
         case .emptyPlaylist: "The playlist is empty."
         case .notAPlaylist: "This doesn't look like an M3U playlist (the server may have returned a web page or an error)."
         case .unreadableText: "The playlist's text encoding couldn't be read."
-        case .fileAccessDenied: "Streamly doesn't have permission to read this file. Choose it again."
+        case .fileAccessDenied: "iptfy Player doesn't have permission to read this file. Choose it again."
         case .fileNotFound: "The playlist file can't be found. It may have been moved or deleted."
         case .unsupportedFileType: "Choose an .m3u or .m3u8 file."
         case .noChannels(let skipped): "No playable channels were found (\(skipped) malformed entries skipped)."
@@ -80,7 +80,7 @@ enum PlaylistImportError: Error, Equatable, Sendable, LocalizedError {
         case .persistence: "Couldn't save the playlist to the library."
         case .network(let code): "A network error occurred (code \(code))."
         case .tooManyRedirects: "The server redirected too many times. The address may be outdated; ask your provider for the current one."
-        case .badServerResponse: "The server sent a response Streamly couldn't read (it may be compressed incorrectly or cut off). Try again, or contact your provider."
+        case .badServerResponse: "The server sent a response iptfy Player couldn't read (it may be compressed incorrectly or cut off). Try again, or contact your provider."
         }
     }
 

@@ -1,6 +1,9 @@
-# CLAUDE.md — Streamly
+# CLAUDE.md — iptfy Player
 
-Native macOS IPTV player (personal use). Swift 6 + SwiftUI + SwiftData + VLCKit 3.
+Native macOS IPTV player (personal use), shown to users as **iptfy Player**. Internal names
+stay `Streamly` (project, scheme, target, Swift module, bundle ID `dev.streamly.Streamly`,
+Keychain service, HTTP User-Agent): renaming them would orphan the user's data and Keychain
+items. User-facing text says "iptfy Player"; the built app is `iptfy Player.app`. Swift 6 + SwiftUI + SwiftData + VLCKit 3.
 Read README.md for tool versions and structure; ROADMAP.md for what's next.
 
 ## Hard rules
@@ -28,9 +31,10 @@ Read README.md for tool versions and structure; ROADMAP.md for what's next.
 3. Create a branch for the phase: `feature/<phase>-<topic>` (e.g. `feature/phase-1-m3u-playlists`).
 4. Implement all phase requirements on that branch.
 5. Build Debug and Release.
-6. Run all unit, integration and UI tests (Xcode MCP `RunAllTests`/`BuildProject` where
-   available, `xcodebuild`/`./scripts/verify.sh` otherwise).
-7. Fix every confirmed regression; never merge failing code.
+6. Run `./scripts/verify.sh --full` (non-interactive, in the background). Interactive checks
+   (`--ui`) only with the owner's permission (see "Testing workflow").
+7. Fix every confirmed regression; never merge failing code. Report failed checks separately
+   from deferred (not run) checks.
 8. Commit with descriptive messages (no credentials, no VLCKit binary, no build products).
 9. `git push -u origin <branch>`.
 10. After successful verification: `git checkout main && git merge --ff-only <branch>`
@@ -38,12 +42,37 @@ Read README.md for tool versions and structure; ROADMAP.md for what's next.
 11. Verify the final `main` builds.
 Never force-push. If no remote is configured, report it instead of skipping the push.
 
-## Real-world testing
-- The owner tests their own authorized M3U playlist manually through the app UI only.
-  Their credentials/URLs must never appear in source, Git, docs, logs, fixtures or test reports;
-  the app stores them in the Keychain.
-- Automated tests use synthetic playlists (`example.com` / `.invalid` hosts), mocks, and the
-  public test streams in `TestStream.catalog`.
+## Testing workflow (permanent)
+- Run builds and genuinely non-interactive tests (unit, integration, networking, security,
+  performance) from the terminal, preferably in the background: `./scripts/verify.sh --quick`
+  while iterating, `--full` before committing. The app only hosts unit tests invisibly
+  (`LaunchOptions.hostingUnitTests`: no window, no Dock icon, isolated store and secrets).
+- Never take control of the owner's screen, keyboard or pointer. Don't launch Xcode or the app
+  in the foreground, run UI automation (`StreamlyUITests`, Xcode MCP test runs) or foreground
+  playback/self-tests (`--*-self-test`, `--showcase-tour`) without the owner's permission
+  (`./scripts/verify.sh --ui` asks first). Don't launch the app when a phase is finished.
+- Comprehensive UI and responsive-layout testing is deferred to Phase 6 (Final Quality
+  Assurance). Keep every existing test; never delete or weaken one to get a green run.
+- Don't re-run suites that already passed unless relevant code changed; pass the affected
+  suites to `--quick`. Keep work efficient in time and tokens.
+- Investigate confirmed functional regressions before merging.
+
+## Real-provider testing (permanent)
+- The owner's authorized IPTV account is the real-world source for targeted compatibility
+  checks. The owner enters it in the app; it lives only in the Keychain (`PlaylistSecretsStore`).
+- Never hard-code, print, log, commit, screenshot or put in docs/fixtures/reports its
+  credentials or URLs, and never ask the owner to paste them. A check reads them from the
+  Keychain inside the app process and reports only redacted results (`Redactor`).
+- Routine automated tests use mocks and synthetic data (`example.com` / `.invalid` hosts,
+  `MockPanelServer`, `server.py`) and the public streams in `TestStream.catalog`.
+- When relevant to a change, check authentication, synchronization, Live TV, Movies, Series
+  and playback against the real provider, in the background, without touching the screen.
+- Respect the provider's connection limit (one stream at a time) and avoid repeated requests:
+  no polling, no loops, no bulk re-syncs just to test.
+- In reports, separate account problems (expired, disabled, wrong credentials: HTTP 401/403,
+  `auth: 0`, `status: Expired/Disabled`) from temporary network failures (timeouts, DNS,
+  5xx). When the account stops working, tell the owner so they can provide a replacement.
+  Never work around a refusal.
 
 ## Architecture (MVVM + Services)
 - Views: SwiftUI, thin, bind to `@Observable` view models.
@@ -76,6 +105,20 @@ Never force-push. If no remote is configured, report it instead of skipping the 
   suite in UI tests/self-tests). No sensitive data in Settings.
 - M3U entries become movies only via `M3UContentClassifier` (strict `/movie/…/<id>.<ext>`);
   never classify by name or group.
+- UI (docs/design-system.md): use the tokens in `Views/DesignSystem/Tokens` (`AppColors`,
+  `AppTypography`, `AppSpacing`/`AppRadius`/`AppLayout`, `AppMotion`) — no literal colors,
+  font sizes or radii in screens. Prefer native controls; shared pieces live in
+  `Views/DesignSystem/Components`. Animations go through `AppMotion.animation(_:reduceMotion:)`
+  with `@Environment(\.streamlyReduceMotion)`. Text on artwork needs a dark scrim.
+  `DesignSystemTests` checks WCAG contrast: change a color, run it.
+- Put `.accessibilityElement(children: .contain)` on a container before giving it an
+  identifier, or SwiftUI stamps that identifier on its direct children (tests can't find them).
+- NSView subclasses that draw: set `clipsToBounds = true` and fill `bounds`, not `dirtyRect`
+  (macOS 14 doesn't clip by default; a fixture once painted over the Live TV columns).
+- Visual checks: `--showcase` (DEBUG; synthetic offline library on `showcase.invalid`) and
+  `--showcase-tour=quick|full|WxH-WxH` with `--appearance=`, `--showcase-screens=`,
+  `--showcase-windowserver`, `--showcase-empty` (see docs/responsive-layout.md). Never use
+  real provider data in screenshots.
 - New files dropped into `Streamly/`, `StreamlyTests/`, `StreamlyUITests/` are picked up
   automatically (synchronized groups); no need to edit project.pbxproj for sources.
 
@@ -84,16 +127,20 @@ Never force-push. If no remote is configured, report it instead of skipping the 
 ./scripts/fetch-vlckit.sh   # once per clone
 xcodebuild -project Streamly.xcodeproj -scheme Streamly -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData build
 xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData -only-testing:StreamlyTests
-./scripts/verify.sh         # build + all tests + playback, playlist, Xtream and VOD self-tests (all must PASS)
+./scripts/verify.sh --quick [Suite …]  # Debug build + targeted unit suites (default: AppConfigurationTests DesignSystemTests)
+./scripts/verify.sh [--full]           # Debug + Release, all non-interactive tests + PERF lines, HTTP integration check
+./scripts/verify.sh --ui               # with permission only: UI tests + the four playback self-tests
 ```
 
 ## Testing
 - Unit tests use Swift Testing (`import Testing`, `@Test`, `#expect`); UI tests use XCTest.
 - Test view models with `MockPlaybackEngine`, never with real network streams.
 - Keychain tests must use a unique `service` name and clean up.
-- After changing playback code, run the self-tests (`--playback-self-test`,
+- After changing playback code, ask permission, then run the self-tests (`--playback-self-test`,
   `--playlist-self-test`, and `--vod-self-test=<port>` against scripts/http-integration/server.py,
   each with `--exit-after-self-test`).
+- UI tests: `PremiumUITests` run on `--ui-testing --showcase` (no server). If `xcodebuild test`
+  reports "Not authorized for performing UI testing actions", run them through Xcode (MCP `RunSomeTests`), only with the owner's permission.
 - UI tests navigate with `app.openLiveTV()` / `app.openSection("sidebar.movies")`
   (StreamlyUITests/UITestNavigation.swift); Live TV categories are `app.liveCategories`.
 - VOD tests: `XtreamPanel.serveDetails`/`seriesInfo` (VODTestSupport.swift), `FakeArtworkFetcher`,

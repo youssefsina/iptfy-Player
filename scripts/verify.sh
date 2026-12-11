@@ -1,17 +1,64 @@
 #!/usr/bin/env bash
-# Full verification: fetch VLCKit (if needed), build, run all tests, then
-# launch the app and run the end-to-end playback and playlist self-tests.
+# Verification in three modes:
+#   --quick [Suite …]  Debug build + targeted non-interactive unit tests
+#                      (default suites: AppConfigurationTests DesignSystemTests).
+#   --full             (default) Debug + Release builds, every unit/integration/
+#                      performance test, and the real-HTTP integration check.
+#                      Nothing takes over the screen: the app only hosts the
+#                      unit tests in the background (LaunchOptions.hostingUnitTests).
+#   --ui               Interactive: UI tests and the four playback self-tests.
+#                      They open windows, play media and drive the pointer, so
+#                      they run only with the owner's permission (asks first;
+#                      --ui --yes when permission was already given).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+MODE=full
+case "${1:-}" in
+  --quick) MODE=quick; shift ;;
+  --full) MODE=full; shift ;;
+  --ui) MODE=ui; shift ;;
+  "") ;;
+  *) echo "usage: $0 [--quick [Suite …] | --full | --ui [--yes]]" >&2; exit 2 ;;
+esac
+
 DD=build/DerivedData
-APP="$DD/Build/Products/Debug/Streamly.app/Contents/MacOS/Streamly"
+APP="$DD/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player"
+XB=(-project Streamly.xcodeproj -scheme Streamly -destination 'platform=macOS,arch=arm64' -derivedDataPath "$DD")
 
 ./scripts/fetch-vlckit.sh
 
-echo "==> Build + test"
-xcodebuild test -project Streamly.xcodeproj -scheme Streamly \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$DD" -quiet
+if [[ $MODE == quick ]]; then
+  SUITES=("$@"); [[ ${#SUITES[@]} -eq 0 ]] && SUITES=(AppConfigurationTests DesignSystemTests)
+  ONLY=(); for s in "${SUITES[@]}"; do ONLY+=("-only-testing:StreamlyTests/$s"); done
+  echo "==> Debug build + ${SUITES[*]}"
+  xcodebuild test "${XB[@]}" "${ONLY[@]}" -quiet
+  echo "==> Quick checks passed"
+  exit 0
+fi
+
+if [[ $MODE == full ]]; then
+  echo "==> Debug build + all non-interactive tests (unit, integration, networking, security, performance)"
+  LOG="$(mktemp)"
+  xcodebuild test "${XB[@]}" -only-testing:StreamlyTests >"$LOG" 2>&1 || { grep -E "✘|error:|Test run with" "$LOG" | tail -40; exit 1; }
+  grep -E "Test run with" "$LOG" | tail -1
+  grep -E "^.*PERF " "$LOG" | sed 's/^.*PERF/PERF/' || true
+  echo "==> Release build"
+  xcodebuild build "${XB[@]}" -configuration Release -quiet
+  echo "==> Real-HTTP integration check (884, gzip, redirects, large chunked playlist, connection test)"
+  ./scripts/http-integration-check.sh | tail -1
+  echo "==> All non-interactive checks passed (UI tests and playback self-tests: ./scripts/verify.sh --ui)"
+  exit 0
+fi
+
+# --ui
+if [[ "${1:-}" != "--yes" ]]; then
+  echo "UI tests and playback self-tests open the app, play media and move the pointer."
+  read -r -p "Run them now? [y/N] " answer
+  [[ $answer == [yY]* ]] || { echo "Skipped."; exit 0; }
+fi
+echo "==> UI tests (if refused with 'Not authorized for performing UI testing actions', run them from Xcode)"
+xcodebuild test "${XB[@]}" -only-testing:StreamlyUITests -quiet
 
 echo "==> Playback self-test"
 OUT="$(mktemp)"
@@ -40,7 +87,4 @@ for _ in $(seq 50); do [[ -s "$PORTFILE2" ]] && break; sleep 0.1; done
 kill "$VSP" 2>/dev/null || true
 grep STREAMLY_VOD_SELFTEST "$OUT4" | grep -v START
 grep -q "STREAMLY_VOD_SELFTEST PASS" "$OUT4"
-echo "==> Real-HTTP integration check (884, gzip, redirects, large chunked playlist, connection test)"
-./scripts/http-integration-check.sh | tail -1
-
-echo "==> All checks passed"
+echo "==> Interactive checks passed"

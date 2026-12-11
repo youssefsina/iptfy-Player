@@ -167,7 +167,9 @@ final class MoviesSeriesUITests: XCTestCase {
         card(app, "Mock Show").click()
         XCTAssertTrue(element(app, "detail.playSeries").waitForExistence(timeout: 10))
         XCTAssertTrue(containing(app, "Mock Pilot").waitForExistence(timeout: 10))
-        XCTAssertTrue(containing(app, "Mock Second").exists)
+        // Episodes are lazy rows under a tall backdrop: bring them on screen.
+        containing(app, "Mock Pilot").scroll(byDeltaX: 0, deltaY: -400)
+        XCTAssertTrue(containing(app, "Mock Second").waitForExistence(timeout: 5))
         screenshot(app, "series-details")
         XCTAssertTrue(element(app, "detail.seasonPicker").exists)
         // Season chips: switching shows only that season's episodes.

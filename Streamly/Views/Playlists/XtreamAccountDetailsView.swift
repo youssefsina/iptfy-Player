@@ -21,26 +21,6 @@ struct XtreamAccountDetailsView: View {
                 Spacer()
                 statusBadge
             }
-
-            banner
-
-            Grid(alignment: .leading, horizontalSpacing: AppSpacing.md, verticalSpacing: 6) {
-                row("Server", playlist.sourceHint.isEmpty ? nil : playlist.sourceHint)
-                row("Status", account?.status)
-                row("Expires", account.map(expiryText) ?? nil)
-                row("Remaining", account?.expiresAt.map { Self.remainingText(until: $0) })
-                row("Created", account?.createdAt?.formatted(date: .abbreviated, time: .omitted))
-                row("Trial", account?.isTrial.map { $0 ? "Yes" : "No" })
-                row("Connections", connectionsText)
-                row("Formats", account.flatMap { $0.outputFormats.isEmpty ? nil : $0.outputFormats.joined(separator: ", ") })
-                row("Live format", playlist.liveOutputFormat.uppercased())
-                row("Server time zone", account?.timezone)
-                row("Library", libraryText)
-                row("Last sync", playlist.lastRefreshedAt?.formatted(date: .abbreviated, time: .shortened))
-                row("Account checked", account?.checkedAt?.formatted(date: .abbreviated, time: .shortened))
-            }
-            .font(AppTypography.body)
-
             HStack(spacing: AppSpacing.xs) {
                 Button("Edit…", action: onEdit)
                     .buttonStyle(SecondaryButtonStyle())
@@ -67,7 +47,26 @@ struct XtreamAccountDetailsView: View {
                     .help("Download the channel, movie and series lists again")
                     .accessibilityIdentifier("account.refresh")
             }
-            .padding(.top, AppSpacing.xxs)
+
+            banner
+
+            Grid(alignment: .leading, horizontalSpacing: AppSpacing.md, verticalSpacing: 6) {
+                row("Server", playlist.sourceHint.isEmpty ? nil : playlist.sourceHint)
+                row("Status", account?.status)
+                row("Expires", account.map(expiryText) ?? nil)
+                row("Remaining", account?.expiresAt.map { Self.remainingText(until: $0) })
+                row("Created", account?.createdAt?.formatted(date: .abbreviated, time: .omitted))
+                row("Trial", account?.isTrial.map { $0 ? "Yes" : "No" })
+                row("Connections", connectionsText)
+                row("Formats", account.flatMap { $0.outputFormats.isEmpty ? nil : $0.outputFormats.joined(separator: ", ") })
+                row("Live format", playlist.liveOutputFormat.uppercased())
+                row("Server time zone", account?.timezone)
+                row("Library", libraryText)
+                row("Last sync", playlist.lastRefreshedAt?.formatted(date: .abbreviated, time: .shortened))
+                row("Account checked", account?.checkedAt?.formatted(date: .abbreviated, time: .shortened))
+            }
+            .font(AppTypography.body)
+
             if reconnected {
                 Label("Signed in. Account details updated.", systemImage: "checkmark.circle.fill")
                     .font(.caption).foregroundStyle(.green)

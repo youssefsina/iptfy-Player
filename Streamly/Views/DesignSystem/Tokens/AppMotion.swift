@@ -4,10 +4,13 @@ import SwiftUI
 /// (`@Environment(\.accessibilityReduceMotion)`) so motion is removed when
 /// the user asks for it.
 enum AppMotion {
-    static let hover = Animation.easeOut(duration: 0.14)
-    static let standard = Animation.easeInOut(duration: 0.2)
+    static let hoverDuration: Double = 0.14
+    static let standardDuration: Double = 0.2
+    static let fadeDuration: Double = 0.18
+    static let hover = Animation.easeOut(duration: hoverDuration)
+    static let standard = Animation.easeInOut(duration: standardDuration)
     static let emphasized = Animation.spring(response: 0.25, dampingFraction: 0.9)
-    static let fade = Animation.easeOut(duration: 0.18)
+    static let fade = Animation.easeOut(duration: fadeDuration)
 
     static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : animation

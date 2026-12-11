@@ -86,8 +86,8 @@ struct PlaylistEditorSheet: View {
                         Toggle("Use the Xtream Codes API (recommended)", isOn: $viewModel.useXtreamAPI)
                             .accessibilityIdentifier("editor.useXtream")
                         Text(viewModel.useXtreamAPI
-                             ? "This is an Xtream Codes link. Streamly signs in with the same server, username and password and loads live TV, movies and series through the provider's API, which keeps working when the provider refuses the M3U download (for example HTTP 884)."
-                             : "Streamly will download the M3U file from this link.")
+                             ? "This is an Xtream Codes link. iptfy Player signs in with the same server, username and password and loads live TV, movies and series through the provider's API, which keeps working when the provider refuses the M3U download (for example HTTP 884)."
+                             : "iptfy Player will download the M3U file from this link.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +106,7 @@ struct PlaylistEditorSheet: View {
                             .accessibilityIdentifier("editor.chooseFile")
                     }
                 }
-                Text("Choose or drop an .m3u or .m3u8 file. Streamly keeps read-only access so you can refresh it later.")
+                Text("Choose or drop an .m3u or .m3u8 file. iptfy Player keeps read-only access so you can refresh it later.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

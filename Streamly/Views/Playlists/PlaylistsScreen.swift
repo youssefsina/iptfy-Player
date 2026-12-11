@@ -172,10 +172,16 @@ struct PlaylistRow: View {
                 statusLine
             }
             Spacer(minLength: 4)
-            Toggle("Enabled", isOn: Binding(get: { playlist.isEnabled }, set: { onToggleEnabled($0) }))
+            Toggle(isOn: Binding(get: { playlist.isEnabled }, set: { onToggleEnabled($0) })) {
+                Text(playlist.isEnabled ? "On" : "Off")
+                    .font(AppTypography.metadata)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .frame(minWidth: 20, alignment: .trailing)
+            }
                 .toggleStyle(.switch)
                 .controlSize(.mini)
-                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("Enabled")
                 .help(playlist.isEnabled ? "Disable: hide its channels without deleting them" : "Enable")
                 .accessibilityIdentifier("playlist.enabled")
         }
@@ -276,6 +282,13 @@ struct PlaylistSummaryPanel: View {
                     Text(playlist.name).font(AppTypography.panelTitle).lineLimit(1).accessibilityAddTraits(.isHeader)
                     KindBadge(kind: playlist.kind)
                 }
+                HStack(spacing: AppSpacing.xs) {
+                    Button("Edit…", action: onEdit).buttonStyle(SecondaryButtonStyle())
+                        .accessibilityIdentifier("playlist.edit")
+                    Button("Refresh", action: onRefresh).buttonStyle(SecondaryButtonStyle())
+                        .disabled(job?.isRunning == true)
+                        .accessibilityIdentifier("playlist.refresh")
+                }
                 Grid(alignment: .leading, horizontalSpacing: AppSpacing.md, verticalSpacing: 6) {
                     row("Type", playlist.kind.displayName)
                     if !playlist.sourceHint.isEmpty { row("Source", playlist.sourceHint) }
@@ -291,12 +304,6 @@ struct PlaylistSummaryPanel: View {
                         .font(AppTypography.secondary).foregroundStyle(AppColors.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: AppSpacing.xs) {
-                    Button("Edit…", action: onEdit).buttonStyle(SecondaryButtonStyle())
-                    Button("Refresh", action: onRefresh).buttonStyle(SecondaryButtonStyle())
-                        .disabled(job?.isRunning == true)
-                }
-                .padding(.top, AppSpacing.xxs)
             }
             .padding(AppSpacing.lg)
             .frame(maxWidth: AppSpacing.readableWidth, alignment: .leading)

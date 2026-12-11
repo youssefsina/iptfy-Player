@@ -20,7 +20,7 @@ struct ConnectionReport: Equatable, Sendable {
 
     /// Copyable plain text, safe to send to a provider.
     var text: String {
-        var lines = ["Streamly connection test", ""]
+        var lines = ["iptfy Player connection test", ""]
         lines += items.map { "\($0.level.symbol) \($0.title): \($0.detail)" }
         lines += ["", "Conclusion: \(conclusion)"]
         if let diagnostics { lines += ["", "Technical details:", diagnostics.report] }
@@ -305,7 +305,7 @@ struct URLSessionConnectionTester: ConnectionTesting {
         }
         if case .httpStatus(let code) = probe.error, PlaylistImportError.isNonstandardStatus(code) {
             if account?.isActive == true {
-                return ("Your account is active and the provider's API answers, but their server refuses to send the M3U playlist (HTTP \(code)). This restriction is on the provider's side; Streamly won't try to get around it. Ask the provider to enable M3U (get.php) playlist downloads for your line.", .failure)
+                return ("Your account is active and the provider's API answers, but their server refuses to send the M3U playlist (HTTP \(code)). This restriction is on the provider's side; iptfy Player won't try to get around it. Ask the provider to enable M3U (get.php) playlist downloads for your line.", .failure)
             }
             return ("The provider's server refuses to send this playlist (HTTP \(code), a provider-specific code)\(accountChecked ? " and the account couldn't be confirmed" : ""). Contact your provider with the technical details below (they contain no credentials).", .failure)
         }

@@ -52,11 +52,11 @@ struct BrandLockup: View {
     var body: some View {
         HStack(spacing: AppSpacing.xs) {
             BrandMark(size: 22)
-            Text("Streamly")
+            Text("iptfy Player")
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundStyle(AppColors.textPrimary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Streamly")
+        .accessibilityLabel("iptfy Player")
     }
 }

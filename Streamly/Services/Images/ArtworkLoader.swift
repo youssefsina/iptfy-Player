@@ -55,8 +55,14 @@ final class ArtworkLoader: Sendable {
         #if DEBUG
         if LaunchOptions.showcase {
             // Synthetic artwork rendered locally; separate cache directory.
-            return ArtworkLoader(fetcher: ShowcaseArtworkFetcher(),
-                                 directory: FileManager.default.temporaryDirectory.appending(path: "ShowcaseArtwork-\(ProcessInfo.processInfo.processIdentifier)"))
+            // Earlier runs' folders are removed so they don't accumulate.
+            let temporary = FileManager.default.temporaryDirectory
+            let current = "ShowcaseArtwork-\(ProcessInfo.processInfo.processIdentifier)"
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? []
+            where name.hasPrefix("ShowcaseArtwork-") && name != current {
+                try? FileManager.default.removeItem(at: temporary.appending(path: name))
+            }
+            return ArtworkLoader(fetcher: ShowcaseArtworkFetcher(), directory: temporary.appending(path: current))
         }
         #endif
         return ArtworkLoader(enabled: !LaunchOptions.uiTesting)
