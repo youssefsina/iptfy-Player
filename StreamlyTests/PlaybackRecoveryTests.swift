@@ -196,6 +196,43 @@ struct PlaybackRecoveryTests {
         #expect(fallback.buffering == .normal && fallback.guideRefresh == .twelveHours)
     }
 
+    @Test func sleepStopsLiveAndWakeReopensIt() async {
+        let (player, engine) = makePlayer()
+        player.wakeDelay = .milliseconds(10)
+        player.play(live)
+        engine.emit(.playing)
+        player.systemWillSleep()
+        #expect(engine.stopCount == 1 && engine.openStreams == 0, "connection released before sleep")
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(engine.playedURLs.count == 1, "no reconnect while asleep")
+        player.systemDidWake()
+        #expect(await waitUntil { engine.playedURLs.count == 2 })
+        #expect(engine.maxConcurrentStreams == 1)
+
+        // Stopped by the user before sleeping: nothing reopens.
+        player.stop()
+        player.systemWillSleep()
+        player.systemDidWake()
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(engine.playedURLs.count == 2)
+    }
+
+    @Test func sleepPausesOnDemandWithoutReopening() async {
+        let (player, engine) = makePlayer()
+        player.wakeDelay = .milliseconds(10)
+        var movie = live
+        movie.kind = .onDemand
+        player.play(movie)
+        engine.emit(.playing)
+        engine.emit(position: 120, duration: 600)
+        player.systemWillSleep()
+        #expect(engine.pauseCount == 1 && player.state == .paused)
+        player.systemDidWake()
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(engine.playedURLs.count == 1)
+        #expect(player.state == .paused)
+    }
+
     @Test func codecNamesAreReadable() {
         func fourCC(_ text: String) -> UInt32 {
             text.utf8.enumerated().reduce(0) { $0 | UInt32($1.element) << (8 * UInt32($1.offset)) }

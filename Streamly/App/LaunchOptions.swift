@@ -79,9 +79,11 @@ enum LaunchOptions {
     /// STREAMLY_LAUNCH_OK and quit. Verifies a build launches (signing,
     /// embedded VLCKit) without showing anything or touching user data.
     static var launchProbe: Bool { arguments.contains("--launch-probe") }
+    /// `--provider-check`: hidden, read-only real-provider check (ProviderCheck).
+    static var providerCheck: Bool { arguments.contains("--provider-check") }
     /// No window, no Dock icon, no activation.
-    static var runsHidden: Bool { hostingUnitTests || launchProbe }
-    static var isolatedEnvironment: Bool { launchProbe || hostingUnitTests || uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil || showcase }
+    static var runsHidden: Bool { hostingUnitTests || launchProbe || providerCheck }
+    static var isolatedEnvironment: Bool { launchProbe || providerCheck || hostingUnitTests || uiTesting || playlistSelfTest || xtreamSelfTestPort != nil || vodSelfTestPort != nil || showcase }
 
     static var uiTestingStoreName: String? { value(of: "--ui-testing-store") }
 

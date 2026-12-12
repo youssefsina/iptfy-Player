@@ -135,6 +135,13 @@ Never force-push. If no remote is configured, report it instead of skipping the 
   `TEAM_ID=…` in `Config/Signing.local` (git-ignored) and run `scripts/release-check.sh`.
   Never "fix" this by disabling library validation or Hardened Runtime.
 - `--launch-probe` starts hidden with an isolated store, prints `STREAMLY_LAUNCH_OK` and quits.
+- `--provider-check` (hidden, read-only): signs in to each configured Xtream account, counts
+  the catalog lists, loads the guide and plays one live channel headless, printing only
+  redacted `PROVIDER_CHECK` lines. It refuses to run while the app is open (one connection),
+  stops at an expired/disabled/refused account, and never shows a Keychain prompt unless
+  `STREAMLY_PROVIDER_CHECK_PROMPT=1` (owner present).
+- UI automation uses standard authenticated macOS permissions (Automation Mode asks the owner
+  to authenticate once). Never enable unauthenticated automation or Developer Mode for it.
 - Ad-hoc Debug builds change their code signature on every build, so reading existing Keychain
   items can show a macOS access prompt. Don't run real-provider checks from a rebuilt ad-hoc app
   while the owner is using the Mac; prefer the signed build.

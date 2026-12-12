@@ -6,11 +6,16 @@ import Foundation
 /// never reach the network or stand in for a real provider.
 struct ShowcasePanel: PlaylistDownloading {
     func download(from url: URL, progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> DownloadedPlaylist {
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        if url.host == ShowcaseCatalog.host, url.path.hasSuffix("xmltv.php"),
+           value("username") == ShowcaseCatalog.username, value("password") == ShowcaseCatalog.password {
+            let data = Data(Self.guideXML(now: Date()).utf8)
+            return DownloadedPlaylist(data: data, finalURL: url, mimeType: "text/xml", textEncodingName: "utf-8", isMediaStream: false)
+        }
         guard url.host == ShowcaseCatalog.host, url.path.hasSuffix("player_api.php") else {
             throw PlaylistImportError.cannotConnect
         }
-        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
         let body: Any
         if value("username") != ShowcaseCatalog.username || value("password") != ShowcaseCatalog.password {
             body = ["user_info": ["auth": 0]]
@@ -20,6 +25,44 @@ struct ShowcasePanel: PlaylistDownloading {
         let data = try JSONSerialization.data(withJSONObject: body)
         progress(DownloadProgress(receivedBytes: Int64(data.count), expectedBytes: Int64(data.count)))
         return DownloadedPlaylist(data: data, finalURL: url, mimeType: "application/json", textEncodingName: "utf-8", isMediaStream: false)
+    }
+
+    /// Synthetic XMLTV for the showcase channels (screenshots only; real
+    /// playlists show provider data exclusively).
+    static func guideXML(now: Date) -> String {
+        let titles: [Int: [String]] = [
+            1: ["Morning Briefing", "World Desk", "Market Watch", "Evening Edition", "Weather Outlook"],
+            2: ["Match Day Live", "Highlights Hour", "Pre-Game Show", "Classic Finals"],
+            3: ["Feature Presentation", "Director's Cut", "Late Night Double Bill"],
+            4: ["Story Corner", "Little Explorers", "Cartoon Parade"],
+            5: ["Wild Coasts", "Ancient Engineers", "Deep Blue", "Lab Notes"],
+            6: ["Live Session", "Top 40 Countdown", "Jazz After Dark"],
+            7: ["نشرة الأخبار", "مسلسل المساء", "ملخص المباريات"],
+            8: ["Le Journal", "Grand Format", "Ciné Club"],
+        ]
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "UTC")
+        format.dateFormat = "yyyyMMddHHmmss '+0000'"
+        let hour = floor(now.timeIntervalSince1970 / 3600) * 3600
+        var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tv generator-info-name=\"showcase\">\n"
+        for channel in ShowcaseCatalog.channels {
+            xml += "<channel id=\"c\(channel.id)\"><display-name>\(channel.name)</display-name></channel>\n"
+        }
+        let lengths: [Double] = [30, 60, 90, 45, 60, 120]
+        for (index, channel) in ShowcaseCatalog.channels.enumerated() {
+            let list = titles[channel.category] ?? ["Programme"]
+            var start = hour - 6 * 3600 - Double(index % 3) * 900
+            var n = index
+            while start < hour + 30 * 3600 {
+                let end = start + lengths[n % lengths.count] * 60
+                xml += "<programme start=\"\(format.string(from: Date(timeIntervalSince1970: start)))\" stop=\"\(format.string(from: Date(timeIntervalSince1970: end)))\" channel=\"c\(channel.id)\">"
+                xml += "<title>\(list[n % list.count])</title><desc>Showcase programme for screenshots.</desc></programme>\n"
+                start = end
+                n += 1
+            }
+        }
+        return xml + "</tv>\n"
     }
 
     private static func response(action: String?, query: (String) -> String?) -> Any {

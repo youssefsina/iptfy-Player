@@ -17,6 +17,10 @@ struct StreamlyApp: App {
             print("STREAMLY_LAUNCH_OK libvlc=\(VLCPlaybackEngine.libraryVersion)")
             exit(0)
         }
+        if LaunchOptions.providerCheck {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            Task { @MainActor in await ProviderCheck.run() }
+        }
         if LaunchOptions.runsHidden {
             // Unit-test host: no Dock icon, no activation, no visible window.
             NSApplication.shared.setActivationPolicy(.prohibited)
@@ -105,6 +109,17 @@ final class AppModel {
         let livePlaylistRemoved = library.onPlaylistRemoved
         library.onPlaylistRemoved = { [guide] id in livePlaylistRemoved?(id); guide.remove(id) }
         if !LaunchOptions.runsHidden { guide.start() }
+        // System sleep/wake: free the provider connection, reopen live TV after.
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [player] _ in
+            MainActor.assumeIsolated { player.systemWillSleep() }
+        }
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [player, guide] _ in
+            MainActor.assumeIsolated {
+                player.systemDidWake()
+                guide.refreshStale()
+            }
+        }
         // Close the stream connection cleanly when the app quits.
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [player] _ in
             MainActor.assumeIsolated { player.stop() }

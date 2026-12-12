@@ -227,6 +227,22 @@ final class PremiumUITests: XCTestCase {
     }
 
     @MainActor
+    func testTVGuideShowsProgrammesDetailsAndWatch() {
+        let app = launchShowcase()
+        XCTAssertTrue(element(app, "home.hero").waitForExistence(timeout: 20))
+        app.openSection("sidebar.guide")
+        XCTAssertTrue(element(app, "guide.grid").waitForExistence(timeout: 20), "guide loads from the showcase XMLTV")
+        let program = element(app, "guide.program")
+        XCTAssertTrue(program.waitForExistence(timeout: 10))
+        element(app, "guide.later").click()
+        element(app, "guide.now").click()
+        program.click()
+        XCTAssertTrue(element(app, "guide.detail.title").waitForExistence(timeout: 5), "programme details open")
+        element(app, "guide.detail.watch").click()
+        XCTAssertTrue(app.buttons["player.playPause"].waitForExistence(timeout: 15), "Watch Channel starts playback")
+    }
+
+    @MainActor
     func testOnboardingOffersThreeOptionsWithoutImplyingContent() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--showcase", "--showcase-empty"]

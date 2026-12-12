@@ -146,6 +146,7 @@ final class ShowcaseTour {
             model.liveTV.selection = .all
             if let channel = model.library.catalog.channels.dropFirst(6).first { model.liveTV.play(channel) }
         }
+        await show("guide", delay: 1.5) { navigation.go(.guide) }
         await show("movies", delay: 1.2) { navigation.paths[.movies] = []; navigation.go(.movies) }
         await show("movie") {
             if let item = model.movies.items.first(where: { $0.title == "Midnight Cartography" }) { navigation.open(ContentRoute(item), in: .movies) }

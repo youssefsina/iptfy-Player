@@ -115,7 +115,17 @@ See [docs/ui-ux-audit.md](docs/ui-ux-audit.md), [docs/design-system.md](docs/des
 - In-process real-provider check (hidden; Keychain reads without UI need a signed build)
 - Catch-up/timeshift, reminders and EPG for M3U files without `url-tvg` (out of scope so far)
 
-## Phase 6 — Final Quality Assurance, library & hardening
+## Phase 6 — Final Quality Assurance (in progress: Release launch pending)
+- Done: sleep/wake handling (live connection released before sleep, reopened after wake;
+  on-demand paused), `--provider-check`, synthetic showcase guide + TV Guide UI test and
+  tour screen, `verify.sh --ui` runs every step and lists all failures
+- Verified 2026-12-12: 300 unit tests, 32/32 UI tests (incl. the 30 that failed under the
+  earlier permission problem), 4/4 playback self-tests, tour at 960×600–2560×1440 in dark and
+  light, headless VLC leak check (≈128 B per play in VLCKit's VideoToolbox path; not ours)
+- Open: Release launch (needs the owner's Apple Development identity), real-provider check
+  (Keychain approval for the build), running-app CPU/memory re-measurement
+
+### Original Phase 6 scope
 - New UI to verify interactively: TV Guide screen, programme rows, playback settings,
   stream information
 - Deferred interactive verification (with the owner's permission, `./scripts/verify.sh --ui`):

@@ -81,6 +81,10 @@ final class PlayerViewModel {
     @ObservationIgnored private var attempts = 0
     @ObservationIgnored private var playingSince: ContinuousClock.Instant?
     @ObservationIgnored private var lastProgress: (signature: [Double], at: ContinuousClock.Instant)?
+    @ObservationIgnored private var sleptLiveItem: (item: NowPlaying, stream: TestStream?)?
+    @ObservationIgnored private var wakeTask: Task<Void, Never>?
+    /// Wait after wake before reopening a live stream (network comes back).
+    @ObservationIgnored var wakeDelay: Duration = .seconds(3)
     @ObservationIgnored private var appliedAudioPreference = false
     @ObservationIgnored private var appliedSubtitlePreference = false
 
@@ -215,6 +219,38 @@ final class PlayerViewModel {
         nowPlaying = nil
         currentStream = nil
         state = .idle
+    }
+
+    // MARK: - System sleep
+
+    /// Before the Mac sleeps: a live stream is stopped (its connection would
+    /// die anyway and the provider's slot is freed) and reopened on wake;
+    /// on-demand media is paused (resume reconnects at the same position).
+    func systemWillSleep() {
+        wakeTask?.cancel()
+        guard let item = nowPlaying else { return }
+        let active = state == .playing || state == .buffering || state == .opening || reconnectAttempt != nil
+        guard active else { return }
+        if item.kind == .live {
+            sleptLiveItem = (item, currentStream)
+            stop()
+        } else if state == .playing || state == .buffering {
+            engine.pause()
+            syncFromEngine()
+        }
+    }
+
+    func systemDidWake() {
+        guard let slept = sleptLiveItem else { return }
+        sleptLiveItem = nil
+        let delay = wakeDelay
+        wakeTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            // Only if the user didn't start something else meanwhile.
+            guard !Task.isCancelled, let self, self.nowPlaying == slept.item, self.state == .stopped else { return }
+            self.play(slept.item)
+            self.currentStream = slept.stream
+        }
     }
 
     func toggleMute() { isMuted.toggle() }

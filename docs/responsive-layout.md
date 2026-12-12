@@ -31,8 +31,10 @@ APP="build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptf
   python3 -c 'decode the STREAMLY_TOUR_PNG <name> <base64> lines into files'
 ```
 
-The tour covers 17 screens × 7 sizes × 2 appearances = 238 captures, plus onboarding. Last
-run: 2026-12-11.
+The tour covers 18 screens (TV Guide added in Phase 6, fed by a synthetic showcase XMLTV) ×
+7 sizes × 2 appearances, plus onboarding. Last full run: 2026-12-11. Phase 6 run (2026-12-12):
+960×600, 1440×900, 1728×1117 and 2560×1440 in dark and light, 144 captures, no layout
+problems found; the TV Guide fits from 960×600 (2 h span) to 2560×1440.
 
 | Viewport (pt) | Result |
 |---|---|
