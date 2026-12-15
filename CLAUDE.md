@@ -133,7 +133,9 @@ Never force-push. If no remote is configured, report it instead of skipping the 
 - Release builds use Hardened Runtime; library validation rejects the embedded VLCKit when the
   app is ad-hoc signed (no team ID). Sign with the owner's Apple Development team: put
   `TEAM_ID=…` in `Config/Signing.local` (git-ignored) and run `scripts/release-check.sh`.
-  Never "fix" this by disabling library validation or Hardened Runtime.
+  Never "fix" this by disabling library validation or Hardened Runtime. If `security
+  find-identity -v -p codesigning` shows 0 valid identities while a certificate exists, the
+  Apple WWDR G3 intermediate is missing: install it from apple.com/certificateauthority.
 - `--launch-probe` starts hidden with an isolated store, prints `STREAMLY_LAUNCH_OK` and quits.
 - `--provider-check` (hidden, read-only): signs in to each configured Xtream account, counts
   the catalog lists, loads the guide and plays one live channel headless, printing only

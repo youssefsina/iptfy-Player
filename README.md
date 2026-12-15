@@ -6,8 +6,8 @@ No Electron, web views, cross-platform frameworks or backend.
 > The app is named **iptfy Player**; the Xcode project, scheme and bundle ID keep the
 > internal name `Streamly`.
 >
-> Status: **Phase 6 — Final QA** (all automated, UI and playback checks pass; Release
-> launch waits for an Apple Development identity, see CLAUDE.md "Release signing").
+> Status: **Phase 6 — Final QA complete.** All automated, UI and playback checks pass; the
+> signed Release build launches (`scripts/release-check.sh`). Next: Phase 7, packaging.
 >
 > Phase 5 — TV guide & playback reliability. XMLTV guide with a TV Guide
 > screen and programme info in Live TV; bounded auto-reconnect, buffering presets, remembered

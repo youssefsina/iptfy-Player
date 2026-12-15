@@ -34,7 +34,16 @@ The redesign didn't change the persistence, paging or search code. The differenc
 within run-to-run noise. Home now picks a hero with at most one cached details request,
 and only when the inputs change (see `HomeViewModel.loadFeatured`).
 
-## Running-app CPU and memory (new baseline)
+## Running-app CPU and memory
+
+Phase 6 (2026-12-15), team-signed Release build, same method:
+
+| Scenario | CPU avg / max | Memory |
+|---|---|---|
+| Idle on welcome screen, empty library (`--ui-testing`) | 0.2% / 1.0% | 61 MB (peak 62) |
+| Live playback, public HLS test stream (`--playlist-self-test`) | 11.5% / 15.3% | 151 MB (peak 164) |
+
+Phase 4 baseline:
 
 Sampled with `top -pid <pid> -s 2` (15 samples = 30 s, after a warm-up) by a small script.
 `%CPU` is relative to one core.

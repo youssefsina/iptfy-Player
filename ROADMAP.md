@@ -115,15 +115,20 @@ See [docs/ui-ux-audit.md](docs/ui-ux-audit.md), [docs/design-system.md](docs/des
 - In-process real-provider check (hidden; Keychain reads without UI need a signed build)
 - Catch-up/timeshift, reminders and EPG for M3U files without `url-tvg` (out of scope so far)
 
-## Phase 6 — Final Quality Assurance (in progress: Release launch pending)
-- Done: sleep/wake handling (live connection released before sleep, reopened after wake;
-  on-demand paused), `--provider-check`, synthetic showcase guide + TV Guide UI test and
-  tour screen, `verify.sh --ui` runs every step and lists all failures
-- Verified 2026-12-12: 300 unit tests, 32/32 UI tests (incl. the 30 that failed under the
-  earlier permission problem), 4/4 playback self-tests, tour at 960×600–2560×1440 in dark and
-  light, headless VLC leak check (≈128 B per play in VLCKit's VideoToolbox path; not ours)
-- Open: Release launch (needs the owner's Apple Development identity), real-provider check
-  (Keychain approval for the build), running-app CPU/memory re-measurement
+## Phase 6 — Final Quality Assurance ✅
+- Sleep/wake handling (live connection released before sleep, reopened after wake; on-demand
+  paused), `--provider-check`, synthetic showcase guide + TV Guide UI test and tour screen,
+  `verify.sh --ui` runs every step and lists all failures
+- Release signing fixed: the Apple Development identity was invalid because the WWDR G3
+  intermediate was missing; installed Apple's intermediate (verified against Apple Root CA).
+  `release-check.sh`: app + VLCKit signed by the team, Hardened Runtime on, launch OK
+- Verified 2026-12-12/15: 300 unit tests, 32/32 UI tests, 4/4 playback self-tests, tour at
+  960×600–2560×1440 dark/light, Release launch, headless VLC leak check (≈128 B per play inside
+  VLCKit's VideoToolbox path)
+- Release CPU/memory: idle 0.2% / 61 MB, live playback 11.5% avg / 151 MB (Phase 4: 0.1% / 67 MB,
+  12.8% / 157 MB)
+- Real provider: Keychain access approved for the signed build; the demo account is expired
+  (provider-reported 2026-12-14), so no further checks ran. Needs a working account.
 
 ### Original Phase 6 scope
 - New UI to verify interactively: TV Guide screen, programme rows, playback settings,
