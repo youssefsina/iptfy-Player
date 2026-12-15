@@ -212,5 +212,9 @@ xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platf
   (`checkDecoded`), fails "not playable" otherwise, and keeps the video surface transparent
   until the new media shows a picture (libVLC keeps the previous media's last frame).
   `PLAYBACK_CHECK_MODE=errors` (scripts/playback-check/failure_server.py) guards this.
+- libVLC also reports `paused` when the input ends on its own (a dropped connection): the
+  engine maps a pause it didn't request to `.ended`, so `PlayerViewModel` reconnects.
+  `scripts/stress-check.sh [formats,switch,network,long]` checks recovery, switching, formats
+  and resource cleanup headless (synthetic media from `scripts/stress-check/`, 127.0.0.1).
 - Late `stopped` notifications from the previous media arrive after `play(url:)`; the engine
   ignores them until the new media reports its first state (`awaitingNewMedia`).

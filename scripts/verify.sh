@@ -58,6 +58,8 @@ EPF="$(mktemp)"; python3 -u scripts/playback-check/failure_server.py >"$EPF" & E
 for _ in $(seq 50); do [[ -s "$EPF" ]] && break; sleep 0.1; done
 PLAYBACK_CHECK_MODE=errors PLAYBACK_CHECK_BASE="http://127.0.0.1:$(head -1 "$EPF")" ./scripts/playback-check.sh | grep PLAYBACK_ERRORS || { kill "$EFS"; exit 1; }
 kill "$EFS" 2>/dev/null || true
+  echo "==> Headless stress check (formats, tracks, outage/stall reconnects, cut movie)"
+  ./scripts/stress-check.sh formats,network | grep -E "^STRESS (FAIL|PASS)" | tail -1
   echo "==> Release signing/launch: ./scripts/release-check.sh (needs an Apple Development team)"
   echo "==> All non-interactive checks passed (UI tests and playback self-tests: ./scripts/verify.sh --ui)"
   exit 0

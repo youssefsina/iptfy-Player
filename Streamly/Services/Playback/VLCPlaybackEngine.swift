@@ -157,13 +157,6 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         player.play()
     }
 
-    /// Whether the position is within the last moments of a known duration.
-    private var isAtEnd: Bool {
-        let length = (player.media?.length.value?.doubleValue ?? 0) / 1000
-        let position = (player.time.value?.doubleValue ?? 0) / 1000
-        return length > 0 && position >= length - 2
-    }
-
     func stop() {
         pendingStart = nil
         awaitingNewMedia = false
@@ -303,7 +296,10 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
             if pauseRequested { return .paused }
             return player.isPlaying ? .playing : .buffering
         case .playing: return .playing
-        case .paused: return !pauseRequested && player.isSeekable && isAtEnd ? .ended : .paused
+        // libVLC also reports "paused" when the input ends on its own (a live
+        // connection that drops, a server that closes): a pause nobody asked
+        // for is the end of the stream, so the player can reconnect.
+        case .paused: return pauseRequested || player.isPlaying ? .paused : .ended
         case .stopped: return .stopped
         case .ended: return .ended
         case .error: return .failed(Self.openFailureMessage)

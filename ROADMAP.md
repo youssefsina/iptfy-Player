@@ -115,6 +115,19 @@ See [docs/ui-ux-audit.md](docs/ui-ux-audit.md), [docs/design-system.md](docs/des
 - In-process real-provider check (hidden; Keychain reads without UI need a signed build)
 - Catch-up/timeshift, reminders and EPG for M3U files without `url-tvg` (out of scope so far)
 
+## 1.0.2 — Stream-drop recovery, stress check ✅
+- Fixed: when a stream's connection dropped (live channel, server closing), libVLC reported
+  "paused" and the engine passed it on as a pause: no reconnect, no stall detection, the
+  channel just sat paused. An unrequested pause is now the end of the stream, so the bounded
+  reconnect (1/2/4/8/15 s) runs; a long outage ends in a clear failure after 5 attempts
+- `scripts/stress-check.sh` (headless; real `PlayerViewModel` + VLC engine, synthetic media on
+  127.0.0.1, a few public streams): MP4/MKV/TS/HLS start, seek, pause, resume, audio and subtitle
+  tracks; 120 switches + bursts with memory/thread/descriptor checks; outage, stall, long
+  outage, cut movie; prolonged live playback. `verify.sh --full` runs its formats + network phases
+- Known limitation: libVLC reports no duration for MPEG-TS movies over HTTP, so `.ts` VOD has
+  no seek bar (progress still uses the provider's duration)
+- Real-provider compatibility is still unverified (the configured account expired 2026-12-14)
+
 ## 1.0.1 — Post-release playback fixes ✅
 - Fixed: a stream that a provider refuses with an HTML page or junk data (typical of expired
   accounts) was shown as "playing": black screen, controls auto-hidden, no error. Playback now
