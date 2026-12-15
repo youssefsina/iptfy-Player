@@ -26,3 +26,4 @@ Secrets.xcconfig
 
 # Local signing team (scripts/release-check.sh)
 Config/Signing.local
+dist/

@@ -14,7 +14,7 @@ enum AppSection: Hashable, Sendable {
     case recents
     case playlists
     case settings
-    /// Developer test streams (Debug builds / `--developer`).
+    /// Developer test streams (Debug builds only).
     case sample(String)
 
     var title: String {
@@ -96,7 +96,7 @@ enum AppSection: Hashable, Sendable {
         #if DEBUG
         true
         #else
-        ProcessInfo.processInfo.arguments.contains("--developer")
+        false
         #endif
     }
 }

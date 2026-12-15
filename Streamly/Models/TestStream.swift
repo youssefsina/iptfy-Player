@@ -6,7 +6,10 @@ struct TestStream: Identifiable, Hashable, Sendable {
     let name: String
     let url: URL
 
-    static let catalog: [TestStream] = [
+    /// Debug builds only (developer sidebar, self-tests); empty in Release.
+    static let catalog: [TestStream] = {
+        #if DEBUG
+        [
         TestStream(
             id: "apple-bipbop",
             name: "Apple BipBop (HLS, fMP4)",
@@ -19,5 +22,9 @@ struct TestStream: Identifiable, Hashable, Sendable {
             // Mux's public test stream; Big Buck Bunny is CC-BY (Blender Foundation).
             url: URL(string: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8")!
         ),
-    ]
+        ]
+        #else
+        []
+        #endif
+    }()
 }

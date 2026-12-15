@@ -115,6 +115,19 @@ See [docs/ui-ux-audit.md](docs/ui-ux-audit.md), [docs/design-system.md](docs/des
 - In-process real-provider check (hidden; Keychain reads without UI need a signed build)
 - Catch-up/timeshift, reminders and EPG for M3U files without `url-tvg` (out of scope so far)
 
+## Phase 7 — Final release & packaging ✅ (1.0.0)
+- Version 1.0.0 (build 1); test switches, sample streams and the developer sidebar are Debug-only
+- `scripts/package.sh`: clean signed Release (Apple Development, Hardened Runtime, App Sandbox,
+  no get-task-allow), full signature/entitlement/content checks, launch outside the project,
+  DMG (designed window) + ZIP + checksums in `dist/`
+- Installed in /Applications and verified hidden: launch, existing library and Keychain access
+- Limitations: not notarized (personal use), certificate renewal before 2027-12-12, real-provider
+  playback unverified (demo account expired 2026-12-14). See docs/packaging.md.
+
+### Later
+- Verify real-provider playback with a working account
+- Catch-up/timeshift, reminders (see Phase 5 follow-ups)
+
 ## Phase 6 — Final Quality Assurance ✅
 - Sleep/wake handling (live connection released before sleep, reopened after wake; on-demand
   paused), `--provider-check`, synthetic showcase guide + TV Guide UI test and tour screen,

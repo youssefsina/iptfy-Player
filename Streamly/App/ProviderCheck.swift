@@ -31,6 +31,13 @@ enum ProviderCheck {
         let secrets = PlaylistSecretsStore(store: KeychainService(service: AppEnvironment.keychainService))
         let transport = URLSessionPlaylistDownloader()
         guard !playlists.isEmpty else { say("RESULT no playlist configured"); exit(1) }
+        // Local data only (no network): STREAMLY_PROVIDER_CHECK_OFFLINE=1 stops
+        // after counting the library and reading each playlist's Keychain item.
+        let offline = ProcessInfo.processInfo.environment["STREAMLY_PROVIDER_CHECK_OFFLINE"] == "1"
+        if offline {
+            func count<T: PersistentModel>(_ type: T.Type) -> Int { (try? context.fetchCount(FetchDescriptor<T>())) ?? -1 }
+            say("store playlists=\(playlists.count) channels=\(count(Channel.self)) movies=\(count(Movie.self)) series=\(count(Series.self)) favorites=\(count(Favorite.self)) history=\(count(PlaybackHistory.self)) progress=\(count(PlaybackProgress.self))")
+        }
         var exitCode: Int32 = 0
         for (index, playlist) in playlists.enumerated() where playlist.isEnabled {
             let label = "playlist#\(index + 1) kind=\(playlist.kind.rawValue)"
@@ -44,6 +51,7 @@ enum ProviderCheck {
                 continue
             }
             guard let stored else { say("\(label) keychain=missing"); exitCode = 1; continue }
+            if offline { say("\(label) keychain=ok (secrets readable; not printed)"); continue }
             if let login = stored.xtream {
                 exitCode = max(exitCode, await checkXtream(login, label: label, transport: transport, say: say))
             } else {

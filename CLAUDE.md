@@ -136,6 +136,12 @@ Never force-push. If no remote is configured, report it instead of skipping the 
   Never "fix" this by disabling library validation or Hardened Runtime. If `security
   find-identity -v -p codesigning` shows 0 valid identities while a certificate exists, the
   Apple WWDR G3 intermediate is missing: install it from apple.com/certificateauthority.
+- Packaging (docs/packaging.md): `scripts/package.sh` builds a clean Release without
+  `get-task-allow` (`CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO`), verifies signatures, entitlements,
+  contents and a launch outside the project, and writes `dist/` (git-ignored). Test-only launch
+  switches and `TestStream.catalog` are Debug-only; Release keeps `--launch-probe` and
+  `--provider-check` (`STREAMLY_PROVIDER_CHECK_OFFLINE=1`: local data + Keychain, no network).
+  Don't replace `/Applications/iptfy Player.app` without the owner's permission.
 - `--launch-probe` starts hidden with an isolated store, prints `STREAMLY_LAUNCH_OK` and quits.
 - `--provider-check` (hidden, read-only): signs in to each configured Xtream account, counts
   the catalog lists, loads the guide and plays one live channel headless, printing only

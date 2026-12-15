@@ -12,7 +12,7 @@ stopped, and keeps provider data, credentials and artwork safe.
 | Main       | Home, Live TV, Movies, Series, Search                 |
 | Library    | Continue Watching, Favorites, Recently Watched        |
 | Manage     | Playlists, Settings                                   |
-| Developer  | public test streams (Debug builds or `--developer`)   |
+| Developer  | public test streams (Debug builds only)   |
 
 - `AppNavigation` keeps the selected section and one `NavigationStack` path
   per section, so going back to Movies returns to the same details screen.

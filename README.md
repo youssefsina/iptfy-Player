@@ -6,8 +6,8 @@ No Electron, web views, cross-platform frameworks or backend.
 > The app is named **iptfy Player**; the Xcode project, scheme and bundle ID keep the
 > internal name `Streamly`.
 >
-> Status: **Phase 6 — Final QA complete.** All automated, UI and playback checks pass; the
-> signed Release build launches (`scripts/release-check.sh`). Next: Phase 7, packaging.
+> Status: **1.0.0 — released for personal use.** Build the installer with
+> `./scripts/package.sh` (→ `dist/`); installing and updating: [docs/packaging.md](docs/packaging.md).
 >
 > Phase 5 — TV guide & playback reliability. XMLTV guide with a TV Guide
 > screen and programme info in Live TV; bounded auto-reconnect, buffering presets, remembered
@@ -104,6 +104,7 @@ python3 -u scripts/http-integration/server.py   # prints a port; then:
 ./scripts/verify.sh --ui
 ./scripts/playback-check.sh            # headless VLC check (no window, no sound)
 ./scripts/release-check.sh             # Release signatures + hidden launch (needs Config/Signing.local)
+./scripts/package.sh                   # 1.0 packages: dist/iptfy Player.app, .dmg, .zip (docs/packaging.md)
 
 # Visual check with a synthetic offline library (DEBUG builds only)
 "build/DerivedData/Build/Products/Debug/iptfy Player.app/Contents/MacOS/iptfy Player" --showcase
