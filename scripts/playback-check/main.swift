@@ -71,6 +71,29 @@ Task { @MainActor in
     let check = Check()
     // `switch` mode: time from play() to playing when alternating between two
     // public streams, for each buffering preset (channel-switch latency).
+    // `errors` mode: how the engine reports streams a refusing or broken
+    // provider would send (failure_server.py on 127.0.0.1).
+    if ProcessInfo.processInfo.environment["PLAYBACK_CHECK_MODE"] == "errors", let base = ProcessInfo.processInfo.environment["PLAYBACK_CHECK_BASE"] {
+        var bad: [String] = []
+        for path in ["401", "403", "404", "html", "empty", "noise", "hang"] {
+            check.log = []
+            check.started = Date()
+            check.lastState = .idle
+            check.engine.play(url: URL(string: "\(base)/\(path)/1.ts")!, startAt: nil)
+            _ = await check.wait(20, { if case .failed = check.engine.state { return true }; return false })
+            let d = check.engine.diagnostics
+            print("ERRORS \(path): final=\(check.engine.state) pictures=\(d.displayedPictures) video=\(Int(d.videoSize.width))x\(Int(d.videoSize.height)) states=[\(check.log.joined(separator: ", "))]")
+            // Never "playing" without media; everything but a hanging server fails
+            // (a hang is the player's opening timeout's job).
+            var failed = false
+            if case .failed = check.engine.state { failed = true }
+            if check.log.contains(where: { $0.hasSuffix(" playing") }) || (path != "hang" && !failed) { bad.append(path) }
+            check.engine.stop()
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        print(bad.isEmpty ? "PLAYBACK_ERRORS PASS" : "PLAYBACK_ERRORS FAIL \(bad.joined(separator: ","))")
+        exit(bad.isEmpty ? 0 : 1)
+    }
     if let mode = ProcessInfo.processInfo.environment["PLAYBACK_CHECK_MODE"], mode == "switch" {
         let urls = [URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8")!, vodURL]
         for caching in [1500, 600] {

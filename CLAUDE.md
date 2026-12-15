@@ -207,5 +207,10 @@ xcodebuild test -project Streamly.xcodeproj -scheme Streamly -destination 'platf
 - libVLC keeps reporting `buffering` after a pause (cache refill): the engine keeps a requested
   pause as `.paused` until `resume()`. Check engine changes with `scripts/playback-check.sh`
   (headless VLCKit, dummy outputs; part of `verify.sh --full`).
+- libVLC reports `playing` for anything its input reads, even an HTML page or garbage from a
+  refusing provider: the engine counts playback only after a decoded picture/audio
+  (`checkDecoded`), fails "not playable" otherwise, and keeps the video surface transparent
+  until the new media shows a picture (libVLC keeps the previous media's last frame).
+  `PLAYBACK_CHECK_MODE=errors` (scripts/playback-check/failure_server.py) guards this.
 - Late `stopped` notifications from the previous media arrive after `play(url:)`; the engine
   ignores them until the new media reports its first state (`awaitingNewMedia`).

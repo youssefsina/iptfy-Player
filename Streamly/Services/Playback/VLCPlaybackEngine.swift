@@ -14,6 +14,14 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
     private var awaitingNewMedia = false
     /// Whether the current media ever reached `.playing`.
     private var currentMediaPlayed = false
+    /// libVLC says "playing" as soon as its input runs, even when the server
+    /// sent something that isn't media (an HTML page from a refusing provider,
+    /// garbage): playback only counts once a picture or audio was decoded.
+    private var currentMediaDecoded = false
+    private var undecodedPlayingSince: Date?
+    /// How long libVLC may "play" without decoding anything before it fails.
+    static let undecodedTimeout: TimeInterval = 8
+    static let notPlayableMessage = "The server answered, but not with a playable stream. The provider may have refused the request (for example, an expired account), or the format isn't supported."
     /// Whether the current stop was requested by us (vs. libVLC giving up).
     private var stopRequested = false
     private var desiredVolume = 100
@@ -116,6 +124,11 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         awaitingNewMedia = true
         pauseRequested = false
         currentMediaPlayed = false
+        currentMediaDecoded = false
+        undecodedPlayingSince = nil
+        // libVLC keeps showing the previous media's last picture: keep the
+        // surface transparent (black container) until this media decodes video.
+        vlcVideoView.alphaValue = 0
         stopRequested = false
         state = .opening
         player.play()
@@ -276,6 +289,7 @@ final class VLCPlaybackEngine: NSObject, PlaybackEngine {
         }
         diagnostics = next
         refreshTracks()
+        checkDecoded()
         if pendingStart != nil { applyPendingStart() }
     }
 
@@ -310,20 +324,24 @@ extension VLCPlaybackEngine: @preconcurrency VLCMediaPlayerDelegate {
         }
         let previous = state
         var next = mapState(vlcState)
-        if next == .playing { currentMediaPlayed = true }
+        if next == .playing {
+            if currentMediaDecoded {
+                currentMediaPlayed = true
+            } else {
+                // Running but nothing decoded yet: still loading (see checkDecoded).
+                if undecodedPlayingSince == nil { undecodedPlayingSince = Date() }
+                next = .buffering
+            }
+        }
         // libVLC often reports an unreachable/refused stream as stopped/ended
-        // rather than error: if it never played and we didn't stop it, it failed.
-        if (vlcState == .stopped || vlcState == .ended), !stopRequested, !currentMediaPlayed {
-            next = .failed(Self.openFailureMessage)
+        // (or paused) rather than error: if it never played and we didn't stop
+        // or pause it, it failed.
+        let endedByItself = vlcState == .stopped || vlcState == .ended || (vlcState == .paused && !pauseRequested)
+        if endedByItself, !stopRequested, !currentMediaPlayed {
+            next = .failed(undecodedPlayingSince == nil ? Self.openFailureMessage : Self.notPlayableMessage)
         }
         state = next
-        if state == .playing, previous != .playing {
-            // libVLC creates the audio output lazily; re-apply user settings.
-            player.audio?.volume = Int32(desiredVolume)
-            player.audio?.isMuted = desiredMute
-            if desiredRate != 1, player.isSeekable { player.rate = desiredRate }
-            applyAspect()
-        }
+        if state == .playing, previous != .playing { didStartPlaying() }
         if vlcState == .esAdded { refreshTracks() }
         if case .failed = state { stopStatsTimer() }
         if state == .ended { stopStatsTimer() }
@@ -331,7 +349,45 @@ extension VLCPlaybackEngine: @preconcurrency VLCMediaPlayerDelegate {
 
     func mediaPlayerTimeChanged(_ aNotification: Notification) {
         guard !awaitingNewMedia else { return }
+        checkDecoded()
+        guard currentMediaDecoded else { return }
         if player.isPlaying { currentMediaPlayed = true }
-        if state != .playing, player.isPlaying, !pauseRequested { state = .playing }
+        if state != .playing, player.isPlaying, !pauseRequested {
+            state = .playing
+            didStartPlaying()
+        }
+    }
+
+    /// First decoded picture or audio: the stream really plays. libVLC
+    /// "playing" for too long without either: the server didn't send media.
+    private func checkDecoded() {
+        if vlcVideoView.alphaValue == 0, !awaitingNewMedia, let stats = player.media?.statistics, stats.displayedPictures > 0 || stats.decodedVideo > 0 {
+            vlcVideoView.alphaValue = 1
+        }
+        guard !currentMediaDecoded, !awaitingNewMedia, !stopRequested else { return }
+        if let stats = player.media?.statistics, stats.decodedVideo > 0 || stats.decodedAudio > 0 {
+            currentMediaDecoded = true
+            if player.isPlaying, !pauseRequested, state == .buffering || state == .opening {
+                currentMediaPlayed = true
+                state = .playing
+                didStartPlaying()
+            }
+            return
+        }
+        if let since = undecodedPlayingSince, Date().timeIntervalSince(since) > Self.undecodedTimeout {
+            stopRequested = true
+            player.stop()
+            player.media = nil
+            stopStatsTimer()
+            state = .failed(Self.notPlayableMessage)
+        }
+    }
+
+    private func didStartPlaying() {
+        // libVLC creates the audio output lazily; re-apply user settings.
+        player.audio?.volume = Int32(desiredVolume)
+        player.audio?.isMuted = desiredMute
+        if desiredRate != 1, player.isSeekable { player.rate = desiredRate }
+        applyAspect()
     }
 }

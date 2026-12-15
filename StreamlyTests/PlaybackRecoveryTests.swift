@@ -233,6 +233,22 @@ struct PlaybackRecoveryTests {
         #expect(player.state == .paused)
     }
 
+    @Test func failureNamesTheProviderAccountProblem() {
+        let (player, engine) = makePlayer()
+        let playlistID = UUID()
+        player.accountNotice = { $0 == playlistID ? "Your provider reports that this account expired." : nil }
+        var item = live
+        item.playlistID = playlistID
+        player.play(item)
+        engine.emit(.failed("boom"))
+        #expect(player.failureMessage == "Your provider reports that this account expired.\n\nboom")
+        // No notice for another playlist or without one.
+        item.playlistID = UUID()
+        player.play(item)
+        engine.emit(.failed("boom"))
+        #expect(player.failureMessage == "boom")
+    }
+
     @Test func codecNamesAreReadable() {
         func fourCC(_ text: String) -> UInt32 {
             text.utf8.enumerated().reduce(0) { $0 | UInt32($1.element) << (8 * UInt32($1.offset)) }

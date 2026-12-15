@@ -289,6 +289,20 @@ final class PlaylistLibrary {
 
     func playlist(_ id: UUID) -> PlaylistInfo? { playlists.first { $0.id == id } }
 
+    /// The provider's last answer about the account, when it explains a
+    /// playback failure (expired or not active). Provider data only.
+    func accountNotice(for id: UUID) -> String? {
+        guard let account = playlist(id)?.account else { return nil }
+        if account.isExpired {
+            let date = account.expiresAt.map { " on \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
+            return "Your provider reports that this account expired\(date). Renew it, or enter a new account in Playlists."
+        }
+        if let status = account.status, !status.isEmpty, status.caseInsensitiveCompare("Active") != .orderedSame {
+            return "Your provider reports this account as \(ProviderText.clean(status, limit: 40) ?? "inactive"). Check it in Playlists."
+        }
+        return nil
+    }
+
     func job(for id: UUID) -> ImportJob? { jobs[id] }
 
     var isEmpty: Bool { playlists.isEmpty }

@@ -115,6 +115,17 @@ See [docs/ui-ux-audit.md](docs/ui-ux-audit.md), [docs/design-system.md](docs/des
 - In-process real-provider check (hidden; Keychain reads without UI need a signed build)
 - Catch-up/timeshift, reminders and EPG for M3U files without `url-tvg` (out of scope so far)
 
+## 1.0.1 — Post-release playback fixes ✅
+- Fixed: a stream that a provider refuses with an HTML page or junk data (typical of expired
+  accounts) was shown as "playing": black screen, controls auto-hidden, no error. Playback now
+  counts only after decoded media; otherwise "Playback Failed" with an explanation within 8 s
+  (immediately when libVLC gives up)
+- Fixed: the previous movie's last picture stayed visible behind a new or failing stream
+- Playback failures now name the provider's account problem (expired/inactive) when known
+- Headless regression check for refused/broken streams (401/403/404/HTML/empty/garbage/hang)
+- Real provider: the configured demo account is expired (2026-12-14); full real-provider testing
+  is pending a new account entered in the app
+
 ## Phase 7 — Final release & packaging ✅ (1.0.0)
 - Version 1.0.0 (build 1); test switches, sample streams and the developer sidebar are Debug-only
 - `scripts/package.sh`: clean signed Release (Apple Development, Hardened Runtime, App Sandbox,

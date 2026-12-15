@@ -126,7 +126,7 @@ final class VODPlaybackController {
         lastTick = nil
         onStart?()
         player.play(NowPlaying(id: "\(next.playlistID.uuidString)/\(next.key)", title: next.title, subtitle: next.subtitle,
-                               url: url, logoURL: next.artworkURL, kind: .onDemand, startAt: position))
+                               url: url, logoURL: next.artworkURL, kind: .onDemand, startAt: position, playlistID: next.playlistID))
         library.recordPlayback(LibraryEntry(playlistID: next.playlistID, key: next.key, kind: next.kind, title: next.title,
                                             subtitle: next.subtitle, artworkURL: next.artworkURL, seriesKey: next.seriesKey))
         startPeriodicSaving()

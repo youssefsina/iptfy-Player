@@ -159,7 +159,7 @@ final class LiveTVViewModel {
         let subtitle = [channel.groupName.isEmpty ? nil : channel.groupName, playlistName].compactMap { $0 }.joined(separator: " · ")
         player.play(NowPlaying(
             id: channel.id.uuidString, title: channel.name, subtitle: subtitle.isEmpty ? nil : subtitle,
-            url: url, logoURL: channel.logoURL, number: channel.number
+            url: url, logoURL: channel.logoURL, number: channel.number, playlistID: channel.playlistID
         ))
         library.recordPlayback(channel)
     }

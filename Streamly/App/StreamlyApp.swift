@@ -81,6 +81,7 @@ final class AppModel {
         library = environment.makeLibrary()
         player = PlayerViewModel(engine: environment.makePlaybackEngine())
         player.volume = settings.defaultVolume
+        player.accountNotice = { [library] id in library.accountNotice(for: id) }
         player.preferences = { [settings] in
             PlaybackPreferences(networkCachingMilliseconds: settings.buffering.milliseconds,
                                 autoReconnect: settings.autoReconnect,

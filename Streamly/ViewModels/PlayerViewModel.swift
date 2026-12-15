@@ -19,6 +19,8 @@ struct NowPlaying: Equatable, Sendable {
     var kind: Kind = .live
     /// Resume position for on-demand media.
     var startAt: Double? = nil
+    /// The playlist it comes from (account notices on failure).
+    var playlistID: UUID? = nil
 }
 
 @MainActor
@@ -111,9 +113,14 @@ final class PlayerViewModel {
 
     var canSeek: Bool { isOnDemand && diagnostics.isSeekable && duration != nil }
 
+    /// Provider account problem for a playlist (expired/disabled), shown with
+    /// a playback failure so the cause isn't left to guessing.
+    @ObservationIgnored var accountNotice: ((UUID) -> String?)?
+
     var failureMessage: String? {
-        if case .failed(let message) = state { return message }
-        return nil
+        guard case .failed(let message) = state else { return nil }
+        if let id = nowPlaying?.playlistID, let notice = accountNotice?(id) { return "\(notice)\n\n\(message)" }
+        return message
     }
 
     var statusText: String {

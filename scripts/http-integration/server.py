@@ -134,6 +134,10 @@ class Handler(BaseHTTPRequestHandler):
             # Movies and episodes: the public Big Buck Bunny VOD stream (seekable, ~10 min).
             parts = url.path.split("/")
             if len(parts) == 6 and unquote(parts[3]) == "synthetic-user" and unquote(parts[4]) == XTREAM_PASS:
+                if parts[5].split(".")[0] == "203":
+                    # Like a refusing provider: an HTML page instead of video.
+                    self.send(200, b"<html><body>Account expired</body></html>", {"Content-Type": "text/html"})
+                    return
                 self.send(302, b"", {"Location": TEST_STREAMS["102"]})
                 return
             self.send(403, b"forbidden", {"Content-Type": "text/plain"})

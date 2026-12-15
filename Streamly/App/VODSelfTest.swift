@@ -71,6 +71,26 @@ final class VODSelfTest {
         model.play(item, resume: nil)
         guard await playback.waitForPlayback(title: item.title) else { return fail("play \(player.statusText) \(playback.describe(player.diagnostics))") }
         notes.append("movieStart=\(ms(clock.now - start)) \(playback.describe(player.diagnostics))")
+        #if DEBUG
+        if SelfTestSnapshot.enabled {
+            try? await Task.sleep(for: .seconds(1))
+            SelfTestSnapshot.capture("vod-playing")
+            await SelfTestSnapshot.resize(to: CGSize(width: 960, height: 600))
+            SelfTestSnapshot.capture("vod-playing")
+            await SelfTestSnapshot.resize(to: CGSize(width: 1440, height: 900))
+            SelfTestSnapshot.capture("vod-playing")
+            // A provider answering with an HTML page instead of video.
+            let refused = VODItem(playlistID: id, key: "m:203", kind: .movie, title: "Refused Movie", containerExtension: "mkv", streamID: 203)
+            model.vod.play(refused, from: nil)
+            _ = await waitUntil({ if case .failed = player.state { return true }; return false }, timeout: 20)
+            try? await Task.sleep(for: .seconds(1))
+            SelfTestSnapshot.capture("vod-refused")
+            print("STREAMLY_VOD_REFUSED state=\(player.state)")
+            model.vod.play(item, from: nil)
+            _ = await waitUntil({ player.state == .playing }, timeout: 30)
+            print("STREAMLY_VOD_SURFACE window=\(NSApp.keyWindow.map { "\($0.frame.size)" } ?? "?") video=\(player.videoView.frame.size) superview=\(player.videoView.superview?.frame.size ?? .zero) subviews=\(player.videoView.subviews.map { "\(type(of: $0)) \($0.frame)" })")
+        }
+        #endif
         guard await waitUntil({ player.canSeek && (player.duration ?? 0) > 500 }) else { return fail("seekable dur=\(player.duration ?? 0)") }
         player.seek(to: 120)
         guard await waitUntil({ player.position >= 118 && player.position < 150 && player.state == .playing }, timeout: 20) else {

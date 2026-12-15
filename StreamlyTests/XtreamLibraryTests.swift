@@ -175,6 +175,10 @@ struct XtreamLibraryTests {
         #expect(job.xtreamError?.category == .expired)
         let playlist = try info(id)
         #expect(playlist.account?.isExpired == true)
+        // Shown with a playback failure (provider data only).
+        let notice = try #require(harness.library.accountNotice(for: id))
+        #expect(notice.contains("expired on"))
+        #expect(!notice.contains("panel.example.com"))
         #expect(playlist.account?.status == "Expired")
         #expect(harness.library.catalog.channels(for: id).count == 6, "cache kept")
 
