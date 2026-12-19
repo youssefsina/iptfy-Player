@@ -6,7 +6,8 @@ No Electron, web views, cross-platform frameworks or backend.
 > The app is named **iptfy Player**; the Xcode project, scheme and bundle ID keep the
 > internal name `Streamly`.
 >
-> Status: **1.0.2 — released for personal use** (1.0.2: live streams reconnect after a network drop; 1.0.1: no black screens on refused streams). Build the installer with
+> Status: **1.0.3 — released for personal use** (1.0.3: leaving Live TV full screen restores the
+> layout; TV Guide day titles after midnight). Release notes: [CHANGELOG.md](CHANGELOG.md). Build the installer with
 > `./scripts/package.sh` (→ `dist/`); installing and updating: [docs/packaging.md](docs/packaging.md).
 >
 > Phase 5 — TV guide & playback reliability. XMLTV guide with a TV Guide

@@ -115,6 +115,14 @@ See [docs/ui-ux-audit.md](docs/ui-ux-audit.md), [docs/design-system.md](docs/des
 - In-process real-provider check (hidden; Keychain reads without UI need a signed build)
 - Catch-up/timeshift, reminders and EPG for M3U files without `url-tvg` (out of scope so far)
 
+## 1.0.3 — Live TV full screen, guide day titles ✅
+- Fixed: leaving Live TV full screen (Esc/F, bar button, green button, another section) could
+  leave the window and the hidden columns out of step. `FullscreenPolicy` decides every request;
+  full screen acts on the main window, restores the columns and sidebar, keeps an app that was
+  already full screen, and ignores requests during the animation
+- Fixed: the TV Guide header said "Yesterday" just after midnight; later day titles count from today
+- Release notes: CHANGELOG.md
+
 ## 1.0.2 — Stream-drop recovery, stress check ✅
 - Fixed: when a stream's connection dropped (live channel, server closing), libVLC reported
   "paused" and the engine passed it on as a pause: no reconnect, no stall detection, the
