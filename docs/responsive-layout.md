@@ -77,6 +77,19 @@ bugs. Check those sizes visually on a larger display.
 
 Live TV full screen hides the category and channel columns and keeps the single video
 view; the VOD player is an overlay over the same window. The proven playback lifecycle is
-unchanged: one engine and one hosted video view. Automated tests only check that typing in
-a field never toggles full screen. Entering and leaving full screen is a manual check (see
-the Phase 4 report).
+unchanged: one engine and one hosted video view.
+
+`FullscreenPolicy` (unit tested) decides every request, and `RootView` applies it to the
+app's main window (never `NSApp.keyWindow`, which can be the stream-information panel, the
+full-screen toolbar window or nil in the background):
+
+- Leaving Live TV full screen only takes the window out of full screen if entering put it
+  there, so an app that was already full screen stays full screen.
+- Requests during the window's full-screen animation are ignored (AppKit drops them, which
+  used to leave the hidden columns and the window out of sync).
+- The window leaving full screen by any route (green button, ⌃⌘F, Mission Control) ends
+  Live TV full screen and restores the sidebar as it was.
+
+`--showcase-tour=1280x780 --showcase-screens=fullscreen --showcase-windowserver` (DEBUG,
+opens a window and changes Spaces: owner's permission) walks every enter/exit route and
+prints `STREAMLY_FS` lines with the window, sidebar and column state after each step.

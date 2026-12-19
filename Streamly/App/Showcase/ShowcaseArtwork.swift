@@ -183,6 +183,20 @@ final class ShowcasePlaybackEngine: PlaybackEngine {
     /// intrinsic size and push the layout around).
     private let imageView: StillFrameView = StillFrameView()
     var videoView: NSView { imageView }
+    /// Reports "decoded" frames like VLC's stats timer, so the player's stall
+    /// watchdog doesn't reconnect a still frame after 15 s.
+    private var frameTimer: Timer?
+
+    private func tick() {
+        frameTimer?.invalidate()
+        frameTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.state == .playing else { return }
+                self.diagnostics.decodedVideoFrames += 25
+                self.onChange?()
+            }
+        }
+    }
 
     func play(url: URL, startAt: Double?) {
         let isVOD = url.path.contains("/movie/") || url.path.contains("/series/")
@@ -195,12 +209,13 @@ final class ShowcasePlaybackEngine: PlaybackEngine {
                              subtitles: [MediaTrack(id: -1, name: "Off"), MediaTrack(id: 3, name: "English"), MediaTrack(id: 4, name: "العربية")],
                              currentAudioID: 1, currentSubtitleID: -1)
         state = .playing
+        tick()
         onChange?()
     }
 
     func pause() { state = .paused; onChange?() }
     func resume() { state = .playing; onChange?() }
-    func stop() { state = .stopped; imageView.image = nil; onChange?() }
+    func stop() { state = .stopped; frameTimer?.invalidate(); imageView.image = nil; onChange?() }
     func seek(to seconds: Double) {
         guard diagnostics.isSeekable else { return }
         diagnostics.positionSeconds = min(max(0, seconds), diagnostics.durationSeconds)

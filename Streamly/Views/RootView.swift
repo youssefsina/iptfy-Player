@@ -15,6 +15,12 @@ struct RootView: View {
     /// In a compact Live TV (narrow window) the category column collapses by
     /// itself; the toolbar button can still show it for this session.
     @State private var compactCategoriesShown = false
+    /// Live TV full screen also put the window in full screen (and so takes it out).
+    @State private var ownsWindowFullscreen = false
+    /// Sidebar state before Live TV full screen, restored when leaving it.
+    @State private var columnsBeforeLiveFullscreen: NavigationSplitViewVisibility?
+    /// Start of the window's full-screen animation (requests are ignored meanwhile).
+    @State private var windowTransitionStart: Date?
     private var liveIsCompact: Bool { liveWidth < AppLayout.liveCompactWidth }
     private var liveCategoriesVisible: Bool {
         liveIsCompact ? compactCategoriesShown : !model.settings.liveCategoriesHidden
@@ -66,11 +72,26 @@ struct RootView: View {
         .dropDestination(for: URL.self) { urls, _ in handleDrop(urls) }
         .onChange(of: model.fullscreenRequest) { _, _ in toggleFullscreen() }
         .onChange(of: navigation.section) { _, section in sectionChanged(section) }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
-            if model.isLiveFullscreen {
-                model.isLiveFullscreen = false
-                withAnimation { columnVisibility = .all }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
+            if isMainWindow(note) { windowTransitionStart = .now }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
+            if isMainWindow(note) { windowTransitionStart = .now }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
+            guard isMainWindow(note) else { return }
+            windowTransitionStart = nil
+            // Left Live TV while the window was still animating in.
+            if model.isLiveFullscreen, !isLiveSection { toggleFullscreen() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
+            guard isMainWindow(note) else { return }
+            windowTransitionStart = nil
+            // Green button, ⌃⌘F or Mission Control: Live TV full screen ends with the window.
+            if FullscreenPolicy.windowDidExit(liveFullscreen: model.isLiveFullscreen) {
+                setLiveFullscreen(false)
             }
+            ownsWindowFullscreen = false
         }
         .onExitCommand {
             if model.isLiveFullscreen { toggleFullscreen() }
@@ -282,19 +303,51 @@ struct RootView: View {
         if model.isLiveFullscreen, !isLiveSection { toggleFullscreen() }
     }
 
+    /// The app's main window. Not `NSApp.keyWindow`: that can be the stream
+    /// information panel, the full-screen toolbar window, or nil while the app
+    /// is in the background, which left the columns and the window out of sync.
+    private var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true && $0.isVisible && !($0 is NSPanel) }
+            ?? NSApp.mainWindow
+    }
+
+    private func isMainWindow(_ note: Notification) -> Bool {
+        guard let window = note.object as? NSWindow else { return false }
+        return window === mainWindow
+    }
+
     private func toggleFullscreen() {
-        let window = NSApp.keyWindow ?? NSApp.mainWindow
-        if model.vod.isActive || (!isLiveSection && !model.isLiveFullscreen) {
-            window?.toggleFullScreen(nil)
+        let window = mainWindow
+        // AppKit drops toggleFullScreen mid-animation; forget a transition that never finished.
+        let transitioning = windowTransitionStart.map { Date.now.timeIntervalSince($0) < 2 } ?? false
+        let state = FullscreenPolicy.State(
+            liveSection: isLiveSection, vodActive: model.vod.isActive, liveFullscreen: model.isLiveFullscreen,
+            windowFullscreen: window?.styleMask.contains(.fullScreen) ?? false, transitioning: transitioning,
+            ownsWindowFullscreen: ownsWindowFullscreen
+        )
+        switch FullscreenPolicy.request(state) {
+        case .ignore:
             return
+        case .toggleWindow:
+            window?.toggleFullScreen(nil)
+        case .enterLive(let toggleWindow):
+            setLiveFullscreen(true)
+            ownsWindowFullscreen = toggleWindow
+            if toggleWindow { window?.toggleFullScreen(nil) }
+        case .exitLive(let toggleWindow):
+            setLiveFullscreen(false)
+            ownsWindowFullscreen = false
+            if toggleWindow { window?.toggleFullScreen(nil) }
         }
-        model.isLiveFullscreen.toggle()
-        withAnimation(.easeInOut(duration: 0.2)) {
-            columnVisibility = model.isLiveFullscreen ? .detailOnly : .all
-        }
-        guard let window else { return }
-        let windowIsFullscreen = window.styleMask.contains(.fullScreen)
-        if windowIsFullscreen != model.isLiveFullscreen { window.toggleFullScreen(nil) }
+    }
+
+    private func setLiveFullscreen(_ on: Bool) {
+        guard model.isLiveFullscreen != on else { return }
+        model.isLiveFullscreen = on
+        if on { columnsBeforeLiveFullscreen = columnVisibility }
+        let columns = on ? .detailOnly : (columnsBeforeLiveFullscreen ?? .all)
+        if !on { columnsBeforeLiveFullscreen = nil }
+        withAnimation(AppMotion.animation(AppMotion.standard, reduceMotion: reduceMotion)) { columnVisibility = columns }
     }
 
     /// `--window-size` / `--appearance` (isolated environments only: UI tests,

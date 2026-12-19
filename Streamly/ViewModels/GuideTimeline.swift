@@ -44,6 +44,12 @@ struct GuideTimeline: Equatable, Sendable {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: start)).day ?? 0
     }
 
+    /// The day the header shows: today whenever the window includes the
+    /// current time (just after midnight it starts on the previous day).
+    func displayedDayOffset(now: Date) -> Int {
+        start <= now && now < end ? 0 : dayOffset(from: now)
+    }
+
     /// Horizontal placement of a programme in a timeline `width` wide, or nil
     /// when it's outside the window.
     func frame(of program: EPGProgram, width: Double) -> (x: Double, width: Double)? {

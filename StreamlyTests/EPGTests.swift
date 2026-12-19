@@ -367,4 +367,18 @@ struct GuideTimelineTests {
         #expect(tomorrow.dayOffset(from: today) == 1)
         #expect(timeline.shifted(by: 1.5).start == timeline.start.addingTimeInterval(5400))
     }
+
+    @Test func headerSaysTodayJustAfterMidnight() {
+        let now = utc("2026-03-28T23:20:00Z") // 00:20 local on the 29th
+        let timeline = GuideTimeline.aligned(around: now, hours: 3, calendar: calendar) // starts 23:30 on the 28th
+        #expect(timeline.dayOffset(from: now) == -1)
+        #expect(timeline.displayedDayOffset(now: now) == 0)
+        #expect(timeline.moved(toDayOffset: 2, from: now).displayedDayOffset(now: now) == 2)
+    }
+
+    @Test func laterDayTitlesCountFromToday() {
+        let today = utc("2026-03-28T12:00:00Z")
+        let expected = Calendar.current.date(byAdding: .day, value: 3, to: Calendar.current.startOfDay(for: today))!
+        #expect(TVGuideView.dayTitle(3, today: today) == expected.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+    }
 }

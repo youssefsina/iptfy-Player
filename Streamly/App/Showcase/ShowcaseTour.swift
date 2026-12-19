@@ -121,6 +121,13 @@ final class ShowcaseTour {
             }
         }
         await ShowcaseSeeder.seed(model)
+        if screens?.contains("fullscreen") == true {
+            apply(.dark, sizes.first ?? CGSize(width: 1280, height: 780))
+            await liveFullscreenCheck()
+            print("STREAMLY_TOUR DONE")
+            NSApp.terminate(nil)
+            return
+        }
         for appearance in appearances {
             for size in sizes {
                 apply(appearance, size)
@@ -184,6 +191,72 @@ final class ShowcaseTour {
             await settle(0.5)
         }
         navigation.go(.home)
+    }
+
+    /// `--showcase-screens=fullscreen` (only when asked: it changes Spaces):
+    /// enters and leaves Live TV full screen by every route and prints the
+    /// window and split-view state after each step (`STREAMLY_FS …`).
+    private func liveFullscreenCheck() async {
+        let size = sizes.first ?? CGSize(width: 1280, height: 780)
+        model.navigation.go(.liveTV)
+        model.liveTV.selection = .all
+        if let channel = model.library.catalog.channels.dropFirst(6).first { model.liveTV.play(channel) }
+        await settle(1.5)
+        func step(_ label: String, wait: Double = 2.0, _ action: () -> Void) async {
+            action()
+            await settle(wait)
+            describe(label)
+            capture("fs-\(label)", .dark, size)
+        }
+        describe("start")
+        capture("fs-start", .dark, size)
+        // A: player button / F / Esc / double-click (all go through toggleFullscreen).
+        await step("A-in") { model.toggleFullscreen() }
+        await step("A-out") { model.toggleFullscreen() }
+        // B: green button, ⌃⌘F or View ▸ Exit Full Screen.
+        await step("B-in") { model.toggleFullscreen() }
+        await step("B-out") { mainWindow?.toggleFullScreen(nil) }
+        // C: leaving Live TV while full screen, then coming back.
+        await step("C-in") { model.toggleFullscreen() }
+        await step("C-home") { model.navigation.go(.home) }
+        await step("C-back") { model.navigation.go(.liveTV) }
+        // D: a second toggle while the window is still animating.
+        await step("D-fast") {
+            model.toggleFullscreen()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [model] in model.toggleFullscreen() }
+        }
+        await step("D-settled", wait: 1.0) {}
+        if mainWindow?.styleMask.contains(.fullScreen) == true || model.isLiveFullscreen {
+            await step("D-recover") { model.toggleFullscreen() }
+        }
+        // E: the whole app already full screen.
+        await step("E-app") { mainWindow?.toggleFullScreen(nil) }
+        await step("E-in") { model.toggleFullscreen() }
+        await step("E-out") { model.toggleFullscreen() }
+        // F: app full screen, Live TV full screen, then the green button.
+        await step("F-in") { model.toggleFullscreen() }
+        await step("F-out") { mainWindow?.toggleFullScreen(nil) }
+        if mainWindow?.styleMask.contains(.fullScreen) == true {
+            await step("F-app-out") { mainWindow?.toggleFullScreen(nil) }
+        }
+    }
+
+    private func describe(_ label: String) {
+        guard let window = mainWindow else { return print("STREAMLY_FS \(label) no-window") }
+        func splits(_ view: NSView) -> [NSSplitView] {
+            (view as? NSSplitView).map { [$0] } ?? [] + view.subviews.flatMap(splits)
+        }
+        let root = window.contentView?.superview ?? window.contentView
+        let columns = root.map(splits)?.map { split in
+            split.arrangedSubviews.map { split.isSubviewCollapsed($0) || $0.isHidden ? "x" : "\(Int($0.frame.width))" }
+                .joined(separator: "|")
+        } ?? []
+        let frame = window.frame, layout = window.contentLayoutRect
+        print("STREAMLY_FS \(label) live=\(model.isLiveFullscreen) window=\(window.styleMask.contains(.fullScreen)) "
+            + "frame=\(Int(frame.width))x\(Int(frame.height)) layout=\(Int(layout.width))x\(Int(layout.height)) "
+            + "toolbar=\(window.toolbar?.isVisible ?? false) section=\(String(describing: model.navigation.section)) "
+            + "columns=\(columns)")
+        fflush(stdout)
     }
 
     private var mainWindow: NSWindow? {

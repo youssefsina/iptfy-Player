@@ -63,7 +63,7 @@ struct TVGuideView: View {
     // MARK: Header
 
     private func header(_ window: GuideTimeline) -> some View {
-        let offset = window.dayOffset(from: guide.now)
+        let offset = window.displayedDayOffset(now: guide.now)
         return HStack(spacing: AppSpacing.sm) {
             ControlGroup {
                 Button { timeline = window.shifted(by: -window.hours / 2) } label: {
@@ -88,7 +88,7 @@ struct TVGuideView: View {
                     }
                 }
             } label: {
-                Text(Self.dayTitle(offset, today: window.start))
+                Text(Self.dayTitle(offset, today: guide.now))
             }
             .fixedSize()
             .help("Choose a day")
